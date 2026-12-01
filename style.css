@@ -1,0 +1,227 @@
+/* (CSS can't use // for notes, so notes in this file use the CSS comment style instead) */
+
+/* =====================================================================
+   KEPT — Prototype styles
+   Black and white interface. The only colors allowed anywhere are the
+   laser colors (red #FF0000, blue #0000FF, black #000000), used in piece 4.
+   ===================================================================== */
+
+/* ---- Colors and fonts, stored as variables so they're easy to change ---- */
+:root {
+  --ink: #111111;        /* main text, buttons */
+  --paper: #ffffff;      /* page background */
+  --soft: #f3f3f1;       /* light gray panels (like the wireframes) */
+  --line: #d6d6d2;       /* thin borders */
+  --muted: #666666;      /* secondary text */
+
+  --font-head: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+h1 {
+  font-family: var(--font-head);
+  font-weight: 800;
+  font-size: clamp(36px, 5vw, 56px);
+  letter-spacing: -0.03em;
+  line-height: 1;
+  margin: 0 0 12px;
+}
+
+/* Small monospace labels and measurements */
+.mono  { font-family: var(--font-mono); font-size: 13px; }
+.label {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin: 32px 0 12px;
+}
+
+/* ---------------- TOP BAR ---------------- */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 28px;
+  border-bottom: 1px solid var(--ink);
+}
+.brand { display: flex; align-items: center; gap: 16px; }
+.logo  { font-family: var(--font-head); font-weight: 800; font-size: 24px; letter-spacing: -0.03em; }
+
+.friend { color: var(--muted); font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.friend input {
+  border: none;
+  border-bottom: 1px dashed var(--line);
+  font: inherit;
+  color: var(--ink);
+  width: 150px;
+  padding: 2px 0;
+}
+.friend input:focus { outline: none; border-bottom-color: var(--ink); }
+
+/* The 4 step pills: 01 Collect, 02 Build, ... */
+.steps { display: flex; gap: 6px; flex-wrap: wrap; }
+.step-btn {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+.step-btn.active   { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.step-btn:disabled { color: #bbb; cursor: not-allowed; }
+
+/* ---------------- PAGE LAYOUT ---------------- */
+main { max-width: 1120px; margin: 0 auto; padding: 48px 28px 80px; }
+
+.page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+.lede { margin: 0; color: #333; font-size: 17px; }
+
+/* "2 / 5 layers" plus little boxes */
+.layer-count { display: flex; align-items: center; gap: 10px; }
+.count-boxes { display: flex; gap: 3px; }
+.box        { width: 22px; height: 9px; border: 1px dashed #bbb; }
+.box.filled { background: var(--ink); border: 1px solid var(--ink); }
+
+/* ---------------- PLACE CARDS ---------------- */
+/* A grid that fits as many 300px+ cards per row as the screen allows */
+.places-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 18px;
+}
+
+.place-card {
+  border: 1px solid var(--ink);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: var(--paper);
+}
+
+.place-head { display: flex; align-items: center; gap: 8px; }
+.layer-tag  { color: var(--muted); width: 22px; flex-shrink: 0; }
+
+/* The place name looks like a heading, but it's a text box you can type in */
+.place-name {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-head);
+  font-weight: 500;
+  font-size: 22px;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  padding: 4px 2px;
+  color: var(--ink);
+  background: transparent;
+}
+.place-name:focus { outline: none; border-bottom-color: var(--ink); }
+
+.icon-btn {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.icon-btn:hover { border-color: var(--line); background: var(--soft); }
+
+.note-label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.note-label strong { color: var(--ink); font-weight: 500; }
+.place-meaning {
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: 10px;
+  resize: vertical;
+}
+.place-meaning:focus { outline: 1px solid var(--ink); }
+
+/* The dashed "Add a place" card */
+.add-card {
+  border: 1px dashed #999;
+  background: var(--paper);
+  min-height: 190px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+}
+.add-card:hover:not(:disabled) { background: var(--soft); }
+.add-card:disabled  { cursor: not-allowed; color: var(--muted); }
+.add-card .plus     { font-size: 30px; line-height: 1; }
+.add-card .add-title{ font-weight: 600; font-size: 16px; }
+.add-card .add-sub  { color: var(--muted); font-size: 13px; }
+
+/* ---------------- FOOTER OF A STEP ---------------- */
+.step-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 36px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.hint { margin: 0; color: var(--muted); }
+
+.btn-primary {
+  font: inherit;
+  font-weight: 600;
+  padding: 13px 24px;
+  border-radius: 999px;
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  cursor: pointer;
+}
+.btn-primary:disabled { background: #ccc; border-color: #ccc; cursor: not-allowed; }
+
+/* Placeholder text for steps that aren't built yet */
+.placeholder { color: var(--muted); padding: 40px; border: 1px dashed var(--line); background: var(--soft); }
+
+/* "Project data (for checking)" panel at the bottom */
+.debug { margin-top: 40px; }
+.debug summary { cursor: pointer; margin: 0; }
+.debug pre {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  padding: 14px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-x: auto;
+}

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- (HTML can't use // for notes, so notes in this file use the HTML comment style instead) -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kept — Prototype</title>
+
+  <!-- FONTS from Google Fonts:
+       Bricolage Grotesque = headings, Inter = body text, IBM Plex Mono = small labels / measurements -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <!-- Our own styles. Paths start with ./ (relative) so the site works on GitHub Pages
+       at yourusername.github.io/kept/ and not just at the root of a domain. -->
+  <link rel="stylesheet" href="./style.css">
+
+  <!-- p5.js 1.x from a CDN (the scene canvas starts using it in piece 2) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+</head>
+<body>
+
+  <!-- ===== TOP BAR: logo, who the gift is for, and the 4 steps ===== -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">Kept</span>
+      <label class="friend">
+        Gift for
+        <input id="friend-name" type="text" placeholder="[friend's name]" maxlength="30">
+      </label>
+    </div>
+
+    <!-- Step buttons. Each one shows a different <section> below (see showStep() in sketch.js) -->
+    <nav class="steps">
+      <button class="step-btn active" data-step="collect">01 Collect</button>
+      <button class="step-btn" data-step="build">02 Build</button>
+      <button class="step-btn" data-step="fit">03 Fit</button>
+      <button class="step-btn" data-step="make">04 Make</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ===== STEP 01: PLACES LIST (piece 1) ===== -->
+    <section id="step-collect" class="step">
+      <div class="page-head">
+        <div>
+          <h1>The places you share</h1>
+          <p class="lede">Each place becomes one layer of the shadowbox. Pick 3 to 5.</p>
+        </div>
+        <!-- "2 / 5 layers" counter with little boxes, filled in by updateSummary() -->
+        <div class="layer-count">
+          <span id="layer-count-label" class="mono">0 / 5 layers</span>
+          <span id="layer-count-boxes" class="count-boxes"></span>
+        </div>
+      </div>
+
+      <p class="label">Places</p>
+      <!-- The place cards get built here by renderPlaces() -->
+      <div id="places-grid" class="places-grid"></div>
+
+      <div class="step-footer">
+        <p id="collect-hint" class="hint"></p>
+        <button id="next-build" class="btn-primary">Next: build scenes →</button>
+      </div>
+
+      <!-- Shows the live project data so we can check it's being stored correctly -->
+      <details class="debug">
+        <summary class="label">Project data (for checking)</summary>
+        <pre id="project-json"></pre>
+      </details>
+    </section>
+
+    <!-- ===== STEP 02: SCENE BUILDER (piece 2, not built yet) ===== -->
+    <section id="step-build" class="step" hidden>
+      <h1>Build</h1>
+      <p class="placeholder mono">Scene builder — coming in piece 2.</p>
+    </section>
+
+    <!-- ===== STEP 03: STACKED LAYERS + LANDSCAPE (piece 3, not built yet) ===== -->
+    <section id="step-fit" class="step" hidden>
+      <h1>Fit</h1>
+      <p class="placeholder mono">Stacked layers and generated hills — coming in piece 3.</p>
+    </section>
+
+    <!-- ===== STEP 04: SVG EXPORT (piece 4, not built yet) ===== -->
+    <section id="step-make" class="step" hidden>
+      <h1>Make</h1>
+      <p class="placeholder mono">SVG export for the laser cutter — coming in piece 4.</p>
+    </section>
+  </main>
+
+  <!-- Our code. Loaded last so all the HTML above already exists when it runs. -->
+  <script src="./sketch.js"></script>
+</body>
+</html>
