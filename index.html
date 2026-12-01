@@ -55,6 +55,19 @@
         </div>
       </div>
 
+      <!-- ALL YOUR PHOTOS: the strip of photos added from your computer.
+           The "Add photos" tile and the thumbnails are built by renderPhotos() in sketch.js -->
+      <div class="label-row">
+        <p class="label">All your photos</p>
+        <p class="hint">Drag a photo onto a place to attach it</p>
+      </div>
+      <div id="photo-strip" class="photo-strip"></div>
+      <!-- Tells you what to do after clicking a photo (filled in by renderPhotos()) -->
+      <p id="photo-hint" class="hint photo-hint"></p>
+      <!-- Hidden file picker. The "Add photos" tile clicks it for you.
+           accept="image/*" = only show image files; multiple = pick several at once -->
+      <input id="photo-input" type="file" accept="image/*" multiple hidden>
+
       <p class="label">Places</p>
       <!-- The place cards get built here by renderPlaces() -->
       <div id="places-grid" class="places-grid"></div>
