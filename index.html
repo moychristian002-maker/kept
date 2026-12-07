@@ -16,7 +16,7 @@
        at yourusername.github.io/kept/ and not just at the root of a domain. -->
   <link rel="stylesheet" href="./style.css">
 
-  <!-- p5.js 1.x from a CDN (the scene canvas starts using it in piece 2) -->
+  <!-- p5.js 1.x from a CDN (draws the scene canvas in step 02 Build) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
 </head>
 <body>
@@ -84,10 +84,51 @@
       </details>
     </section>
 
-    <!-- ===== STEP 02: SCENE BUILDER (piece 2, not built yet) ===== -->
+    <!-- ===== STEP 02: SCENE BUILDER (piece 2) ===== -->
     <section id="step-build" class="step" hidden>
-      <h1>Build</h1>
-      <p class="placeholder mono">Scene builder — coming in piece 2.</p>
+
+      <!-- LAYERS: one tab per place. Built by renderLayerTabs() in sketch.js -->
+      <div class="layer-tabs">
+        <span class="label">Layers</span>
+        <div id="layer-tabs" class="tabs"></div>
+      </div>
+
+      <div class="builder">
+        <!-- LEFT: the starter shapes. The buttons are built by buildShapeButtons() -->
+        <aside class="tool-panel">
+          <h2>Starter shapes</h2>
+          <p class="hint">Click one to add it, then drag it to move. Drag a corner square to resize.</p>
+          <div id="shape-grid" class="shape-grid"></div>
+        </aside>
+
+        <!-- RIGHT: the canvas for the current layer -->
+        <div class="canvas-area">
+          <div class="canvas-head">
+            <h2 id="canvas-title">L1 · The park</h2>
+            <span id="canvas-size" class="mono">8 × 10 in</span>
+          </div>
+
+          <!-- p5 puts its canvas in here (see setupBuilder() in sketch.js) -->
+          <div id="canvas-holder" class="canvas-holder"></div>
+
+          <!-- Controls under the canvas -->
+          <div class="canvas-controls">
+            <label><input type="checkbox" id="snap-ground" checked> Snap to ground</label>
+            <label><input type="checkbox" id="show-others" checked> Show other layers</label>
+            <label class="ghost-label">Ghost
+              <!-- How see-through the other layers are: 0 = invisible, 60 = quite dark -->
+              <input type="range" id="ghost-amount" min="0" max="60" value="18">
+            </label>
+            <span class="selected-info">Selected: <strong id="selected-name">nothing</strong></span>
+            <button id="delete-shape" class="btn-small" type="button" disabled>Delete</button>
+          </div>
+
+          <div class="step-footer">
+            <p class="hint">Each layer gets its own hills. Shapes on the ground stay on the hills.</p>
+            <button id="next-fit" class="btn-primary">Next: fit the style →</button>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- ===== STEP 03: STACKED LAYERS + LANDSCAPE (piece 3, not built yet) ===== -->
@@ -103,7 +144,9 @@
     </section>
   </main>
 
-  <!-- Our code. Loaded last so all the HTML above already exists when it runs. -->
+  <!-- Our code. Loaded last so all the HTML above already exists when it runs.
+       shapes.js (the starter shapes) comes first because sketch.js uses it. -->
+  <script src="./shapes.js"></script>
   <script src="./sketch.js"></script>
 </body>
 </html>

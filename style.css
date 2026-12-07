@@ -323,6 +323,120 @@ main { max-width: 1120px; margin: 0 auto; padding: 48px 28px 80px; }
 }
 .btn-primary:disabled { background: #ccc; border-color: #ccc; cursor: not-allowed; }
 
+/* ---------------- STEP 02: SCENE BUILDER ---------------- */
+h2 {
+  font-family: var(--font-head);
+  font-weight: 800;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  margin: 0 0 6px;
+}
+
+/* LAYERS row: one tab per place */
+.layer-tabs {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  margin: -24px 0 24px;
+}
+.layer-tabs .label { margin: 0; color: var(--muted); }
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.tab {
+  font: inherit;
+  font-size: 14px;
+  padding: 12px 14px;
+  border: none;
+  border-bottom: 2px solid transparent;  /* the line under the open tab */
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.tab .mono { font-size: 12px; }
+.tab:hover { color: var(--ink); }
+.tab.active { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
+
+/* Side panel on the left, canvas on the right.
+   minmax(0, 1fr) lets the canvas column shrink on small screens. */
+.builder {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+@media (max-width: 760px) {
+  .builder { grid-template-columns: 1fr; }    /* phones: panel above the canvas */
+}
+
+.tool-panel .hint { font-size: 13px; margin-bottom: 14px; }
+
+/* The grid of shape buttons, 3 across */
+.shape-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.shape-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px;
+  border: 1px solid var(--line);
+  background: var(--soft);
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.shape-btn:hover { border-color: var(--ink); background: var(--paper); }
+.shape-btn svg { width: 34px; height: 34px; }
+
+.canvas-area { min-width: 0; }
+.canvas-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.canvas-head .mono { color: var(--muted); }
+
+/* The gray area the canvas sits in (like the wireframe) */
+.canvas-holder {
+  background: var(--soft);
+  padding: 0;
+  user-select: none;                          /* dragging shapes won't highlight page text */
+}
+.canvas-holder canvas { display: block; margin: 0 auto; }
+
+/* Checkboxes, slider and Delete button under the canvas */
+.canvas-controls {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-top: none;
+  font-size: 14px;
+}
+.canvas-controls label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.canvas-controls input[type=checkbox] { accent-color: var(--ink); width: 16px; height: 16px; }
+.canvas-controls input[type=range] { accent-color: var(--ink); width: 90px; }
+.ghost-label { color: var(--muted); }
+.selected-info { margin-left: auto; }        /* pushes "Selected" and Delete to the right */
+
+.btn-small {
+  font: inherit;
+  font-size: 14px;
+  padding: 7px 14px;
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+.btn-small:hover:not(:disabled) { background: var(--soft); }
+.btn-small:disabled { border-color: var(--line); color: #bbb; cursor: not-allowed; }
+
 /* Placeholder text for steps that aren't built yet */
 .placeholder { color: var(--muted); padding: 40px; border: 1px dashed var(--line); background: var(--soft); }
 

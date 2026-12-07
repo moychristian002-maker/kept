@@ -2,11 +2,18 @@
 // KEPT — Prototype (Stage 1)
 // sketch.js — all the app's code lives here.
 //
-// PIECE 1 (this file so far): the PLACES LIST
+// PIECE 1: the PLACES LIST (step 01 Collect)
 //   - add, rename and delete places
 //   - minimum 3, maximum 5 places
 //   - each place = one layer of the shadowbox
 //   - each place has a name + an optional "what it means" note
+//   - photos from your computer can be attached to places
+//
+// PIECE 2: the SCENE BUILDER (step 02 Build), see "SCENE BUILDER" below
+//   - one canvas per layer, with tabs to switch layers
+//   - starter shapes (from shapes.js): add, move, resize, delete
+//   - each layer has its own hills, made with Perlin noise()
+//   - "snap to ground" and "show other layers"
 // =====================================================================
 
 
@@ -32,12 +39,16 @@ const MAX_PLACES = 5;
 //   - id:      a unique number so we can find a layer even if it gets renamed
 //   - name:    the place's name, e.g. "The park"
 //   - meaning: the optional "what it means" note (for the key card)
-//   - shapes:  the shapes in this layer's scene (empty until piece 2)
+//   - shapes:  the shapes in this layer's scene (see SCENE BUILDER below)
 //   - photos:  ids of the photos attached to this place, e.g. [1, 3]
 // - photos: every photo you've added from your computer (see the PHOTOS section)
+// - seed:   the "recipe number" for the hills. The same seed always makes
+//           the same hills, so the project looks the same every time it opens.
+//           (Piece 3 adds a "Regenerate" button that picks a new seed.)
 let project = {
   frame: { w: 8, h: 10 },
   friend: "",
+  seed: 2024,
   photos: [],
   layers: [
     // Two example places (same as the wireframe) so you can see the
@@ -70,10 +81,10 @@ const PHOTO_DRAG_PREFIX = "kept-photo:";
 // ---------------------------------------------------------------------
 // p5 SETUP
 // ---------------------------------------------------------------------
-// p5 calls setup() once when the page loads. Piece 1 is all HTML (no drawing),
-// so we tell p5 not to make a canvas yet. The scene canvas comes in piece 2.
+// p5 calls setup() once when the page loads.
 function setup() {
-  noCanvas();
+  // Make the scene builder's canvas and hook up its buttons (piece 2)
+  setupBuilder();
 
   // "Gift for [friend's name]" box: save what's typed into the project data
   const friendInput = document.getElementById("friend-name");
@@ -584,7 +595,532 @@ function showStep(step) {
     btn.classList.toggle("active", btn.dataset.step === step);
   }
   window.scrollTo(0, 0);
+
+  // Opening the Build step: refresh the layer tabs (places may have been
+  // renamed, added or deleted) and size the canvas to fit the screen
+  if (step === "build") openBuilder();
 }
+
+
+// =====================================================================
+// SCENE BUILDER (piece 2)
+// =====================================================================
+// How it works, in short:
+//  - The canvas shows ONE layer at a time (the tab you've clicked).
+//  - Everything is stored in UNITS, not screen pixels: 100 units = 1 inch.
+//    An 8 x 10 in frame is 800 x 1000 units. The screen just shows it
+//    smaller or bigger (viewScale). This way the numbers we save are real
+//    sizes, ready for the laser file in piece 4.
+//  - Each shape in a layer is saved like this:
+//      { id, type: "tree", x, y, scale, onGround }
+//    x = the middle of its bottom edge, y = where its bottom edge is,
+//    scale = 1 is normal size, 2 is twice as big.
+//    onGround = true means "stick to the hills": its y is worked out from
+//    the ground line every time, so it always sits on the hills, even if
+//    the hills change later (piece 3's "Regenerate" button).
+
+// ---------------------------------------------------------------------
+// SCENE BUILDER: settings
+// ---------------------------------------------------------------------
+const UNITS_PER_INCH = 100;   // 100 units = 1 inch (the SVG export uses the same)
+const OVERLAP = 6;            // shapes sink 6 units (0.06 in) into the ground,
+                              // so when the layer is cut they stay attached to it
+const MIN_SCALE = 0.25;       // smallest a shape can be resized to (1/4 size)
+const MAX_SCALE = 5;          // biggest (5x)
+const HANDLE_PX = 10;         // size of the square resize handles, in screen pixels
+
+// ---------------------------------------------------------------------
+// SCENE BUILDER: what's happening right now
+// ---------------------------------------------------------------------
+let currentLayerId = null;    // the id of the layer whose tab is open
+let selectedShapeId = null;   // the id of the selected shape (null = nothing selected)
+let nextShapeId = 1;          // the id the next new shape gets (only goes up, like nextId)
+let viewScale = 0.5;          // how many screen pixels one unit takes up (changes with window size)
+let drag = null;              // what the mouse is dragging: null, or { mode: "move" or "resize", ... }
+
+
+// ---------------------------------------------------------------------
+// SCENE BUILDER: setting up (runs once, from setup())
+// ---------------------------------------------------------------------
+function setupBuilder() {
+  // Make the p5 canvas and put it inside <div id="canvas-holder"> on the Build page.
+  // (Its real size gets set by fitCanvas() when you open the Build step.)
+  const cnv = createCanvas(400, 500);
+  cnv.parent("canvas-holder");
+
+  // Only clicks ON the canvas start selecting / moving / resizing.
+  // (p5's normal mousePressed() would also fire for clicks on buttons.)
+  cnv.mousePressed(canvasPressed);
+
+  // Use our saved seed, so the hills come out the same every time
+  noiseSeed(project.seed);
+
+  // One button per starter shape in the side panel
+  buildShapeButtons();
+
+  // Buttons and checkboxes under the canvas
+  document.getElementById("delete-shape").addEventListener("click", deleteSelectedShape);
+  document.getElementById("next-fit").addEventListener("click", () => showStep("fit"));
+
+  // Ticking "Snap to ground" drops the selected shape onto the hills
+  document.getElementById("snap-ground").addEventListener("change", (e) => {
+    const s = getSelectedShape();
+    if (s && e.target.checked) s.onGround = true;
+  });
+}
+
+// Makes the shape buttons (Tree, Bench, Hoop...) in the side panel.
+// Each button's little picture is drawn from the shape's own points (shapeIconSVG in shapes.js).
+function buildShapeButtons() {
+  const grid = document.getElementById("shape-grid");
+  for (const type of SHAPE_ORDER) {
+    const btn = makeEl("button", "shape-btn");
+    btn.type = "button";
+    btn.innerHTML = shapeIconSVG(type) + "<span>" + SHAPES[type].label + "</span>";
+    btn.title = "Add a " + SHAPES[type].label.toLowerCase();
+    btn.addEventListener("click", () => addShape(type));
+    grid.appendChild(btn);
+  }
+}
+
+// Runs every time you open the Build step (called from showStep()).
+function openBuilder() {
+  // If no layer is open yet, or the open one was deleted, open the first layer
+  if (!getLayer(currentLayerId)) {
+    currentLayerId = project.layers[0].id;
+    selectedShapeId = null;
+  }
+  renderLayerTabs();
+  updateCanvasTitle();
+  updateSelectedInfo();
+  fitCanvas();
+}
+
+
+// ---------------------------------------------------------------------
+// SCENE BUILDER: layer tabs (L1 The park, L2 The court...)
+// ---------------------------------------------------------------------
+function renderLayerTabs() {
+  const tabs = document.getElementById("layer-tabs");
+  tabs.innerHTML = "";
+
+  project.layers.forEach((layer, index) => {
+    const tab = makeEl("button", "tab");
+    tab.type = "button";
+    tab.innerHTML = '<span class="mono">L' + (index + 1) + "</span> ";
+    tab.appendChild(document.createTextNode(layer.name));   // as text, so any name is safe
+    if (layer.id === currentLayerId) tab.classList.add("active");
+    tab.addEventListener("click", () => selectLayer(layer.id));
+    tabs.appendChild(tab);
+  });
+}
+
+// Switch the canvas to another layer
+function selectLayer(id) {
+  currentLayerId = id;
+  selectedShapeId = null;     // a selected shape belongs to the old layer, so let go of it
+  drag = null;
+  renderLayerTabs();
+  updateCanvasTitle();
+  updateSelectedInfo();
+}
+
+// The heading above the canvas: "L1 · The park" and "8 × 10 in"
+function updateCanvasTitle() {
+  const layer = getLayer(currentLayerId);
+  const index = project.layers.indexOf(layer);
+  document.getElementById("canvas-title").textContent = "L" + (index + 1) + " · " + layer.name;
+  document.getElementById("canvas-size").textContent = project.frame.w + " × " + project.frame.h + " in";
+}
+
+
+// ---------------------------------------------------------------------
+// SCENE BUILDER: sizes
+// ---------------------------------------------------------------------
+// The frame's size in units (8 in -> 800 units)
+function frameW() { return project.frame.w * UNITS_PER_INCH; }
+function frameH() { return project.frame.h * UNITS_PER_INCH; }
+
+// Makes the canvas as big as fits on screen, keeping the frame's shape (8 x 10).
+function fitCanvas() {
+  const holder = document.getElementById("canvas-holder");
+  const roomW = holder.clientWidth;
+  if (roomW === 0) return;                             // Build page is hidden: nothing to fit
+
+  // Leave room for the top bar and the controls under the canvas
+  const roomH = Math.max(360, Math.min(window.innerHeight - 230, 760));
+
+  viewScale = Math.min(roomW / frameW(), roomH / frameH());
+  resizeCanvas(Math.floor(frameW() * viewScale), Math.floor(frameH() * viewScale));
+}
+
+// p5 calls this whenever the browser window changes size
+function windowResized() {
+  fitCanvas();
+}
+
+// Where the mouse is, in units instead of screen pixels
+function mouseInUnits() {
+  return { x: mouseX / viewScale, y: mouseY / viewScale };
+}
+
+
+// ---------------------------------------------------------------------
+// SCENE BUILDER: the ground (hills made with Perlin noise)
+// ---------------------------------------------------------------------
+// Gives the height of the ground (its y, in units) at position x on a layer.
+//
+// noise() is p5's Perlin noise: it gives a random number between 0 and 1,
+// but SMOOTH random. Numbers next to each other are close together, so as
+// x moves along, the value rises and falls gently, like hills.
+//
+// Layers further back sit higher in the frame and get taller hills. Layers
+// in front sit lower with gentler hills. That way each layer peeks out
+// above the one in front of it, like the proposal's shadowbox.
+function groundY(layer, x) {
+  const index = project.layers.indexOf(layer);
+  const count = project.layers.length;
+
+  // depth: 0 = the back layer (L1), 1 = the front layer (the last one)
+  const depth = count > 1 ? index / (count - 1) : 1;
+
+  // lerp(a, b, t) blends from a to b: t = 0 gives a, t = 1 gives b
+  const baseY      = frameH() * lerp(0.55, 0.85, depth);  // how far down the frame the ground sits
+  const hillHeight = frameH() * lerp(0.10, 0.03, depth);  // how tall the hills are
+
+  // x * 0.004 = how stretched the hills are (smaller number = wider, smoother hills).
+  // layer.id * 100 = each layer reads a different "row" of noise, so every
+  // layer gets its own hills, and they don't change when layers are renamed.
+  const n = noise(x * 0.004, layer.id * 100);
+
+  // n is 0..1, so (n - 0.5) * 2 is -1..1: the ground goes above and below baseY
+  return baseY + (n - 0.5) * 2 * hillHeight;
+}
+
+
+// ---------------------------------------------------------------------
+// SCENE BUILDER: where a shape is
+// ---------------------------------------------------------------------
+// The y of a shape's bottom edge.
+// - Shapes on the ground: find the LOWEST point of the ground under the
+//   shape's whole width, and put the bottom there (plus OVERLAP).
+//   Using the lowest point means no corner of the shape floats above a dip
+//   in the hills. Every part of its bottom is buried a little in the ground.
+// - Shapes NOT on the ground: just use the y we saved.
+function shapeBottom(layer, s) {
+  if (!s.onGround) return s.y;
+
+  const b = SHAPES[s.type].bounds;
+  const left  = s.x + b.minX * s.scale;
+  const right = s.x + b.maxX * s.scale;
+
+  let lowest = groundY(layer, right);
+  for (let x = left; x < right; x += 5) {              // check every 5 units across
+    lowest = Math.max(lowest, groundY(layer, x));      // bigger y = lower on the screen
+  }
+  return lowest + OVERLAP;
+}
+
+// The box around a shape on the canvas (in units): left, right, top, bottom.
+// Used for clicking on shapes and drawing the dashed selection box.
+function shapeBox(layer, s) {
+  const b = SHAPES[s.type].bounds;
+  const bottom = shapeBottom(layer, s);
+  return {
+    left:   s.x + b.minX * s.scale,
+    right:  s.x + b.maxX * s.scale,
+    top:    bottom + b.minY * s.scale,                 // minY is negative, so this is above the bottom
+    bottom: bottom + b.maxY * s.scale
+  };
+}
+
+
+// ---------------------------------------------------------------------
+// SCENE BUILDER: drawing (p5 calls draw() about 60 times a second)
+// ---------------------------------------------------------------------
+function draw() {
+  // Only draw when the Build page is showing
+  if (document.getElementById("step-build").hidden) return;
+  const layer = getLayer(currentLayerId);
+  if (!layer) return;
+
+  background(255);
+
+  // From here on, draw in UNITS. scale() turns units into screen pixels.
+  push();
+  scale(viewScale);
+
+  // "Show other layers": the other layers are drawn faintly ("ghosts"),
+  // so you can see how this layer lines up with them
+  const showOthers = document.getElementById("show-others").checked;
+  const ghost = Number(document.getElementById("ghost-amount").value);    // 0..60 (%)
+  const ghostColor = color(0, (ghost / 100) * 255);                      // black, see-through
+  const here = project.layers.indexOf(layer);
+
+  // 1. Ghosts of the layers BEHIND this one (lower L numbers), drawn first
+  if (showOthers) {
+    for (let i = 0; i < here; i++) drawLayer(project.layers[i], ghostColor);
+  }
+
+  // 2. This layer, solid black
+  drawLayer(layer, color(17));
+
+  // 3. Ghosts of the layers IN FRONT of this one, drawn on top, the way
+  //    they'll sit in front of it in the real shadowbox
+  if (showOthers) {
+    for (let i = here + 1; i < project.layers.length; i++) drawLayer(project.layers[i], ghostColor);
+  }
+
+  // 4. The dashed box + resize handles around the selected shape
+  drawSelection(layer);
+
+  pop();
+
+  // 5. The frame's edge (in screen pixels, so it's always a thin line)
+  noFill();
+  stroke(17);
+  strokeWeight(1);
+  rect(0.5, 0.5, width - 1, height - 1);
+
+  updateCursor(layer);
+}
+
+// Draws one layer: its ground (hills) and all its shapes, in one color.
+function drawLayer(layer, fillColor) {
+  noStroke();
+  fill(fillColor);
+
+  // The ground: walk along the hills from left to right, then close the
+  // shape along the bottom of the frame
+  beginShape();
+  vertex(0, frameH());
+  for (let x = 0; x <= frameW(); x += 10) {
+    vertex(x, groundY(layer, x));
+  }
+  vertex(frameW(), groundY(layer, frameW()));
+  vertex(frameW(), frameH());
+  endShape(CLOSE);
+
+  // The shapes, in the order they were added (later ones on top)
+  for (const s of layer.shapes) {
+    drawShape(layer, s);
+  }
+}
+
+// Draws one shape: move to its bottom-middle point, scale it, then draw
+// each of its polygons (from shapes.js)
+function drawShape(layer, s) {
+  push();
+  translate(s.x, shapeBottom(layer, s));
+  scale(s.scale);
+  for (const poly of SHAPES[s.type].polys) {
+    beginShape();
+    for (const [x, y] of poly) vertex(x, y);
+    endShape(CLOSE);
+  }
+  pop();
+}
+
+// The dashed selection box, plus a square resize handle on each top corner
+function drawSelection(layer) {
+  const s = getSelectedShape();
+  if (!s) return;
+  const box = shapeBox(layer, s);
+
+  noFill();
+  stroke(0);
+  strokeWeight(1 / viewScale);                         // 1 screen pixel wide, at any zoom
+  drawingContext.setLineDash([5 / viewScale, 4 / viewScale]);   // dashes (plain canvas feature)
+  rect(box.left, box.top, box.right - box.left, box.bottom - box.top);
+  drawingContext.setLineDash([]);                      // back to solid lines
+
+  // The two handles you drag to resize
+  const h = HANDLE_PX / viewScale;
+  fill(255);
+  rectMode(CENTER);
+  rect(box.left, box.top, h, h);
+  rect(box.right, box.top, h, h);
+  rectMode(CORNER);
+}
+
+// Changes the mouse pointer to show what a click would do
+function updateCursor(layer) {
+  const overCanvas = mouseX >= 0 && mouseX <= width && mouseY >= 0 && mouseY <= height;
+  if (!overCanvas) return;
+
+  const p = mouseInUnits();
+  const s = getSelectedShape();
+  if ((drag && drag.mode === "resize") || (s && onHandle(layer, s, p))) cursor("nesw-resize");
+  else if (drag || shapeAt(layer, p)) cursor(MOVE);
+  else cursor(ARROW);
+}
+
+
+// ---------------------------------------------------------------------
+// SCENE BUILDER: mouse (select, move, resize)
+// ---------------------------------------------------------------------
+// Is point p (in units) on one of the selected shape's resize handles?
+function onHandle(layer, s, p) {
+  const box = shapeBox(layer, s);
+  const r = HANDLE_PX / viewScale;                     // a little bigger than the drawn square: easier to grab
+  const nearTop = Math.abs(p.y - box.top) <= r;
+  return nearTop && (Math.abs(p.x - box.left) <= r || Math.abs(p.x - box.right) <= r);
+}
+
+// Which shape is under point p? Checks from the top-most shape down,
+// so you get the one you can see.
+function shapeAt(layer, p) {
+  for (let i = layer.shapes.length - 1; i >= 0; i--) {
+    const box = shapeBox(layer, layer.shapes[i]);
+    if (p.x >= box.left && p.x <= box.right && p.y >= box.top && p.y <= box.bottom) {
+      return layer.shapes[i];
+    }
+  }
+  return null;
+}
+
+// A click on the canvas. "event" is the browser's info about the click.
+function canvasPressed(event) {
+  const layer = getLayer(currentLayerId);
+  if (!layer) return;
+
+  // Where the click was, in units. We read it from the click itself
+  // (offsetX/offsetY = pixels from the canvas's top-left corner), because
+  // p5's mouseX can be one step behind at the exact moment of the click.
+  const p = { x: event.offsetX / viewScale, y: event.offsetY / viewScale };
+  const selected = getSelectedShape();
+
+  // 1. On a resize handle? Start resizing
+  if (selected && onHandle(layer, selected, p)) {
+    // Remember where the bottom is right now: resizing grows the shape UP from there
+    drag = { mode: "resize", shape: selected, bottom: shapeBottom(layer, selected) };
+    return;
+  }
+
+  // 2. On a shape? Select it and start moving it
+  const hit = shapeAt(layer, p);
+  if (hit) {
+    selectedShapeId = hit.id;
+    hit.y = shapeBottom(layer, hit);                   // save where it is now, in case it leaves the ground
+    // dx, dy = where on the shape you grabbed it, so it doesn't jump to the mouse
+    drag = { mode: "move", shape: hit, dx: p.x - hit.x, dy: p.y - hit.y };
+  } else {
+    // 3. On empty space: let go of the selected shape
+    selectedShapeId = null;
+  }
+  updateSelectedInfo();
+}
+
+// p5 calls this while the mouse moves with the button held down
+function mouseDragged() {
+  if (!drag) return;                                   // not dragging anything of ours
+  const layer = getLayer(currentLayerId);
+  const p = mouseInUnits();
+  const s = drag.shape;
+
+  if (drag.mode === "move") {
+    // Left/right always follows the mouse (but stays inside the frame)
+    s.x = constrain(p.x - drag.dx, 0, frameW());
+
+    if (document.getElementById("snap-ground").checked) {
+      s.onGround = true;                               // up/down comes from the hills
+    } else {
+      s.onGround = false;                              // up/down follows the mouse
+      s.y = constrain(p.y - drag.dy, 0, frameH());
+    }
+  } else {
+    // RESIZE, keeping proportions. Work out how big the shape must be for
+    // its corner to reach the mouse, by width and by height, and use the
+    // bigger one. The bottom-middle point stays put.
+    const b = SHAPES[s.type].bounds;
+    const halfWidth = Math.max(-b.minX, b.maxX);       // middle to the widest side
+    const height = -b.minY;                            // bottom to top
+
+    const byWidth  = Math.abs(p.x - s.x) / halfWidth;
+    const byHeight = (drag.bottom - p.y) / height;
+    s.scale = constrain(Math.max(byWidth, byHeight), MIN_SCALE, MAX_SCALE);
+  }
+}
+
+// p5 calls this when the mouse button comes up: stop dragging
+function mouseReleased() {
+  drag = null;
+}
+
+// p5 calls this when a key is pressed. Delete or Backspace removes the
+// selected shape (but not while you're typing in a text box).
+function keyPressed() {
+  if (document.getElementById("step-build").hidden) return;
+  const typing = document.activeElement.matches("input[type=text], textarea");
+  if (!typing && selectedShapeId && (keyCode === DELETE || keyCode === BACKSPACE)) {
+    deleteSelectedShape();
+    return false;                                      // stop Backspace doing anything else
+  }
+}
+
+
+// ---------------------------------------------------------------------
+// SCENE BUILDER: add and delete shapes
+// ---------------------------------------------------------------------
+// Adds a shape to the current layer, near the middle, and selects it.
+function addShape(type) {
+  const layer = getLayer(currentLayerId);
+  if (!layer) return;
+
+  // Spread new shapes out a little so they don't land exactly on top of each other
+  const x = frameW() / 2 + ((layer.shapes.length % 5) - 2) * 40;
+  const onGround = document.getElementById("snap-ground").checked;
+
+  layer.shapes.push({
+    id: nextShapeId,
+    type: type,
+    x: x,
+    y: groundY(layer, x),                              // used only if it's not on the ground
+    scale: 1,
+    onGround: onGround
+  });
+  selectedShapeId = nextShapeId;
+  nextShapeId++;
+  updateSelectedInfo();
+}
+
+// Deletes the selected shape from the current layer
+function deleteSelectedShape() {
+  const layer = getLayer(currentLayerId);
+  if (!layer || !selectedShapeId) return;
+  layer.shapes = layer.shapes.filter(s => s.id !== selectedShapeId);
+  selectedShapeId = null;
+  updateSelectedInfo();
+}
+
+// "Selected: Bench" under the canvas, and the Delete button on/off
+function updateSelectedInfo() {
+  const s = getSelectedShape();
+  document.getElementById("selected-name").textContent = s ? SHAPES[s.type].label : "nothing";
+  document.getElementById("delete-shape").disabled = !s;
+}
+
+
+// ---------------------------------------------------------------------
+// SCENE BUILDER: finding things
+// ---------------------------------------------------------------------
+// Find a layer by its id
+function getLayer(id) {
+  return project.layers.find(l => l.id === id);
+}
+
+// The selected shape (in the current layer), or null
+function getSelectedShape() {
+  const layer = getLayer(currentLayerId);
+  if (!layer || !selectedShapeId) return null;
+  return layer.shapes.find(s => s.id === selectedShapeId) || null;
+}
+
+// NOTE for piece 4 (SVG export): right now a shape's parts (like a tree's
+// trunk and leaves) are separate polygons that overlap, and shapes overlap
+// the ground. A laser cuts every line, so in a later stage those outlines
+// should be MERGED into one outline per layer. That merging step goes in
+// the export code, between "collect this layer's polygons" and "write the SVG".
 
 
 // ---------------------------------------------------------------------
