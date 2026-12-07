@@ -38,6 +38,16 @@
       <button class="step-btn" data-step="fit">03 Fit</button>
       <button class="step-btn" data-step="make">04 Make</button>
     </nav>
+
+    <!-- Saving (see storage.js): your work autosaves in this browser.
+         Backups are .json files on your computer, photos included. -->
+    <div class="top-actions">
+      <span id="save-status" class="mono save-status">Loading…</span>
+      <button id="download-backup" class="btn-small" type="button" title="Save the whole gift, photos included, as a file on your computer">Download backup</button>
+      <button id="open-backup" class="btn-small" type="button" title="Load a backup file (replaces the gift that's open now)">Open backup</button>
+      <input id="backup-input" type="file" accept=".json,application/json" hidden>
+      <button id="start-over" class="btn-small" type="button" title="Delete everything saved in this browser and start a new gift">Start over</button>
+    </div>
   </header>
 
   <main>
@@ -97,8 +107,31 @@
         <!-- LEFT: the starter shapes. The buttons are built by buildShapeButtons() -->
         <aside class="tool-panel">
           <h2>Starter shapes</h2>
-          <p class="hint">Click one to add it, then drag it to move. Drag a corner square to resize.</p>
+          <p class="hint">Click one to add it. Drag to move, drag a corner square to resize, or grab just outside a corner to turn it.</p>
           <div id="shape-grid" class="shape-grid"></div>
+
+          <!-- The photos attached to this place in 01 Collect, to look at while building.
+               Filled in by renderReferencePhotos() in sketch.js -->
+          <h3 class="label">Photos of this place</h3>
+          <div id="reference-photos" class="reference-photos"></div>
+
+          <!-- Keyboard shortcuts. "mod-key" says Ctrl, or ⌘ on a Mac (set in setupBuilder()) -->
+          <h3 class="label">Shortcuts</h3>
+          <ul class="shortcut-list">
+            <li><kbd><span class="mod-key">Ctrl</span>+Z</kbd> Undo</li>
+            <li><kbd><span class="mod-key">Ctrl</span>+Shift+Z</kbd> Redo</li>
+            <li><kbd>Shift</kbd>+click Select more</li>
+            <li><kbd>Drag</kbd> on empty space: select with a box</li>
+            <li><kbd><span class="mod-key">Ctrl</span>+A</kbd> Select all</li>
+            <li><kbd><span class="mod-key">Ctrl</span>+C</kbd> / <kbd>X</kbd> / <kbd>V</kbd> Copy / cut / paste (works across layers)</li>
+            <li><kbd><span class="mod-key">Ctrl</span>+D</kbd> Duplicate</li>
+            <li><kbd>Shift+H</kbd> Flip</li>
+            <li><kbd><span class="mod-key">Ctrl</span>+]</kbd> / <kbd>[</kbd> Forward / back</li>
+            <li><kbd>Arrows</kbd> Nudge (Shift = farther)</li>
+            <li><kbd>Shift</kbd> while turning: 15° steps</li>
+            <li><kbd>Delete</kbd> Delete</li>
+            <li><kbd>Esc</kbd> Select nothing</li>
+          </ul>
         </aside>
 
         <!-- RIGHT: the canvas for the current layer -->
@@ -111,7 +144,7 @@
           <!-- p5 puts its canvas in here (see setupBuilder() in sketch.js) -->
           <div id="canvas-holder" class="canvas-holder"></div>
 
-          <!-- Controls under the canvas -->
+          <!-- Controls under the canvas, row 1: how the canvas behaves -->
           <div class="canvas-controls">
             <label><input type="checkbox" id="snap-ground" checked> Snap to ground</label>
             <label><input type="checkbox" id="show-others" checked> Show other layers</label>
@@ -119,8 +152,19 @@
               <!-- How see-through the other layers are: 0 = invisible, 60 = quite dark -->
               <input type="range" id="ghost-amount" min="0" max="60" value="18">
             </label>
+          </div>
+
+          <!-- Row 2: undo/redo, and what to do with the selected shapes.
+               Each button's title (shown on hover) includes its shortcut. -->
+          <div class="canvas-controls">
+            <button id="undo-btn" class="btn-small" type="button" title="Undo (Ctrl/⌘+Z)" disabled>↶ Undo</button>
+            <button id="redo-btn" class="btn-small" type="button" title="Redo (Ctrl/⌘+Shift+Z)" disabled>↷ Redo</button>
             <span class="selected-info">Selected: <strong id="selected-name">nothing</strong></span>
-            <button id="delete-shape" class="btn-small" type="button" disabled>Delete</button>
+            <button id="flip-shape" class="btn-small" type="button" title="Flip to face the other way (Shift+H)" disabled>Flip</button>
+            <button id="duplicate-shape" class="btn-small" type="button" title="Duplicate (Ctrl/⌘+D)" disabled>Duplicate</button>
+            <button id="forward-shape" class="btn-small" type="button" title="Bring forward (Ctrl/⌘+])" disabled>Forward</button>
+            <button id="backward-shape" class="btn-small" type="button" title="Send back (Ctrl/⌘+[)" disabled>Back</button>
+            <button id="delete-shape" class="btn-small" type="button" title="Delete (Delete key)" disabled>Delete</button>
           </div>
 
           <div class="step-footer">
@@ -144,9 +188,17 @@
     </section>
   </main>
 
+  <!-- Big photo viewer: a <dialog> pops up on top of the page when you click a
+       reference photo in the Build step. Click it (or press Esc) to close. -->
+  <dialog id="photo-viewer" class="photo-viewer">
+    <img id="photo-viewer-img" alt="">
+    <p id="photo-viewer-name" class="mono"></p>
+  </dialog>
+
   <!-- Our code. Loaded last so all the HTML above already exists when it runs.
        shapes.js (the starter shapes) comes first because sketch.js uses it. -->
   <script src="./shapes.js"></script>
+  <script src="./storage.js"></script>
   <script src="./sketch.js"></script>
 </body>
 </html>
