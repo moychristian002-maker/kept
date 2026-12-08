@@ -29,6 +29,9 @@
 //   flat rectangle (a "plane"), one behind the other, like the real layers.
 // - The pictures are only redrawn when something changes (a slider, a color),
 //   not 60 times a second, because drawing every shape is the slow part.
+// - The Make page borrows this same 3D preview ("Flat file / 3D" switch).
+//   movePreviewTo() moves the canvas there, and then the pictures also show
+//   the engraving, and the frame front is drawn on top.
 // - Layers are drawn from back to front, so the front ones cover the back
 //   ones. That's also why you can't turn it all the way around: from behind,
 //   that order would be wrong. (It's turned at most about 80° either way.)
@@ -79,6 +82,13 @@ let view   = { ...VIEWS.angle };  // the camera right now...
 let target = { ...VIEWS.angle };  // ...and where it's moving to (it glides there smoothly)
 let turning = false;              // true while you're dragging the preview to turn it
 
+// The SAME 3D preview is also used on the Make page ("Flat file / 3D" switch).
+// There's only one 3D canvas; we move it to whichever page needs it.
+let previewCanvasEl = null;               // the 3D canvas as a plain HTML element
+let previewHolderId = "preview-holder";   // the box the canvas is in right now
+let previewShowsCuts = false;             // true on the Make page: also show the
+                                          // engraving and the frame front, like the real cut pieces
+
 
 // ---------------------------------------------------------------------
 // SETTING UP (called once, from setup() in sketch.js)
@@ -90,8 +100,8 @@ function setupFit() {
     refreshPreview();
   });
 
-  // The view buttons (Front, Angle, Side, Exploded)
-  for (const btn of document.querySelectorAll(".view-btn")) {
+  // The view buttons (Front, Angle, Side, Exploded), on the Fit page AND the Make page
+  for (const btn of document.querySelectorAll(".view-btn[data-view]")) {
     btn.addEventListener("click", () => setView(btn.dataset.view));
   }
 
@@ -107,6 +117,16 @@ function openFit() {
   document.getElementById("bold-slider").value = Math.round(style.bumpiness * 100);
   renderPalettes();
   renderFitLayers();
+  movePreviewTo("preview-holder", false);   // the 3D canvas comes back from Make, if it was there
+}
+
+// Puts the 3D canvas inside another box on the page (appendChild MOVES an
+// element if it's already on the page) and sets what it shows.
+function movePreviewTo(holderId, showCuts) {
+  if (!previewReady) return;
+  previewHolderId = holderId;
+  previewShowsCuts = showCuts;
+  document.getElementById(holderId).appendChild(previewCanvasEl);
   sizePreview();
   refreshPreview();
 }
@@ -215,6 +235,7 @@ function renderFitLayers() {
     const row = makeEl("div", "fit-layer");
 
     // Top line: "L1  The park                BACK"
+    // (To change the order, drag the layer tabs in 02 Build.)
     const head = makeEl("div", "fit-layer-head");
     head.appendChild(makeEl("span", "mono", "L" + (index + 1)));
     head.appendChild(makeEl("strong", "", layer.name));       // as text, so any name is safe
@@ -301,6 +322,17 @@ function drawLayerPicture(g, layer) {
     for (const [x, y] of poly) g.vertex(x, y);
     g.endShape(g.CLOSE);
   }
+
+  // On the Make page: the engraving too, as a darker "burned" version of the
+  // layer's color. engravePath() (make.js) gives the letters as an outline
+  // (an opentype.js Path), which can draw itself onto a canvas.
+  if (previewShowsCuts) {
+    const path = engravePath(layer);
+    if (path) {
+      path.fill = lerpColor(color(layerColor(layer)), color(0), 0.45).toString("#rrggbb");
+      path.draw(g.drawingContext);            // drawingContext = the picture's plain canvas
+    }
+  }
   g.pop();
 }
 
@@ -311,7 +343,7 @@ function drawLayerPicture(g, layer) {
 // Glide to one of the views (the camera moves there smoothly in draw)
 function setView(name) {
   target = { ...VIEWS[name] };
-  for (const btn of document.querySelectorAll(".view-btn")) {
+  for (const btn of document.querySelectorAll(".view-btn[data-view]")) {
     btn.classList.toggle("active", btn.dataset.view === name);
   }
 }
@@ -319,9 +351,9 @@ function setView(name) {
 // Makes the preview canvas fill the space it has
 function sizePreview() {
   if (!previewReady) return;
-  const holder = document.getElementById("preview-holder");
+  const holder = document.getElementById(previewHolderId);
   const w = holder.clientWidth;
-  if (w === 0) return;                                  // Fit page is hidden
+  if (w === 0) return;                                  // its page is hidden
   const h = Math.max(380, Math.min(window.innerHeight - 260, 680));
   preview.resizeCanvas(w, h);
 }
@@ -334,11 +366,12 @@ function previewSketch(p) {
 
   p.setup = () => {
     const cnv = p.createCanvas(600, 500, p.WEBGL);
+    previewCanvasEl = cnv.elt;                          // the plain HTML canvas (to move it between pages)
     // Pressing on the preview starts turning it. The view buttons let go,
     // because now you're choosing the angle yourself.
     cnv.mousePressed(() => {
       turning = true;
-      for (const btn of document.querySelectorAll(".view-btn")) btn.classList.remove("active");
+      for (const btn of document.querySelectorAll(".view-btn[data-view]")) btn.classList.remove("active");
     });
     previewReady = true;
   };
@@ -357,7 +390,9 @@ function previewSketch(p) {
   p.mouseReleased = () => { turning = false; };
 
   p.draw = () => {
-    if (document.getElementById("step-fit").hidden) return;   // only on the Fit page
+    // Only draw when the canvas can be seen. (offsetParent is null when the
+    // canvas, or a box it's inside, is hidden.)
+    if (!previewCanvasEl.offsetParent) return;
 
     // Redraw the layer pictures if something changed
     if (picturesStale) makeLayerPictures(p);
@@ -397,7 +432,8 @@ function previewSketch(p) {
 
     // 2. The frame: 4 black bars around the layers. Lights make its sides
     //    a little different shades, so it looks solid. (Hidden when exploded.)
-    if (view.gap < LAYER_GAP * 2) drawFrame(p, backZ, frontZ);
+    //    On the Make page we show only the pieces you cut, so no black frame.
+    if (view.gap < LAYER_GAP * 2 && !previewShowsCuts) drawFrame(p, backZ, frontZ);
 
     // 3. The layers, back to front. Each one is its picture on a plane, stacked
     //    a few times with darker copies behind it, so it looks like it has thickness.
@@ -416,7 +452,36 @@ function previewSketch(p) {
         p.pop();
       }
     }
+
+    // 4. On the Make page: the frame front, on top of everything (if it's included)
+    if (previewShowsCuts && includeFrameFront) drawFrameFront(p, frontZ);
   };
+}
+
+// The frame front piece (Make page): a flat border with a window, the same
+// size as the layers. Drawn as 4 thin bars, in the background's color
+// (it's usually cut from the same board as the background).
+function drawFrameFront(p, z) {
+  const w = frameW(), h = frameH(), m = MAT_WIDTH;     // MAT_WIDTH is in make.js
+  p.push();
+  p.ambientLight(170);
+  p.directionalLight(255, 255, 255, 0.4, 0.5, -1);
+  p.fill(backColor());
+  // [x, y, width, height] of each bar, measured from the middle
+  const bars = [
+    [0, -(h - m) / 2, w, m],          // top
+    [0,  (h - m) / 2, w, m],          // bottom
+    [-(w - m) / 2, 0, m, h - m * 2],  // left
+    [ (w - m) / 2, 0, m, h - m * 2]   // right
+  ];
+  for (const [x, y, bw, bh] of bars) {
+    p.push();
+    p.translate(x, y, z - LAYER_THICK / 2);
+    p.box(bw, bh, LAYER_THICK);
+    p.pop();
+  }
+  p.pop();
+  p.noLights();
 }
 
 // The frame: top, bottom, left and right bars, from the back board to the front

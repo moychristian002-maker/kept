@@ -362,6 +362,27 @@ h2 {
 .tab:hover { color: var(--ink); }
 .tab.active { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
 
+/* REORDERING LAYERS: drag a tab left or right, like browser tabs (see sketch.js) */
+.tab {
+  position: relative;            /* so the grabbed tab can sit on top of the others */
+  touch-action: none;            /* on touch screens, dragging a tab doesn't scroll the page */
+  user-select: none;             /* dragging doesn't highlight the tab's text */
+  -webkit-user-drag: none;       /* never start the browser's own drag (the see-through copy) */
+}
+/* No outline box around a tab after clicking or dragging it with the mouse.
+   (Using the keyboard's Tab key still shows one, so you can see where you are.) */
+.tab:focus { outline: none; }
+.tab:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.tabs.sorting .tab { transition: transform 150ms ease; }   /* while dragging, the others SLIDE */
+.tabs.sorting { cursor: grabbing; }
+.tabs.sorting .tab.lifted {      /* the tab you're holding: follows the mouse with no delay */
+  transition: none;
+  z-index: 2;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  cursor: grabbing;
+}
 /* Side panel on the left, canvas on the right.
    minmax(0, 1fr) lets the canvas column shrink on small screens. */
 .builder {
@@ -533,6 +554,7 @@ kbd {
 .fit-layer-head .tag { margin-left: auto; font-size: 11px; }
 .fit-layer-controls { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
 .fit-background { border-style: dashed; }      /* dashed: it's not a cut layer like the others */
+
 .fit-background .small-hint { margin: 0; }
 .color-swatch {
   width: 34px;
@@ -567,6 +589,89 @@ kbd {
   cursor: pointer;
 }
 .view-btn.active { background: var(--ink); color: var(--paper); }
+
+/* ===== STEP 04 MAKE (piece 4) ===== */
+/* Pieces on the left, the file in the middle, settings + Download on the right */
+.make {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr) 280px;
+  gap: 28px;
+  align-items: start;
+}
+@media (max-width: 1000px) {
+  .make { grid-template-columns: 1fr; }       /* small screens: everything in one column */
+}
+.make .label { margin: 0 0 10px; }
+.view-btn:disabled { color: #bbb; cursor: not-allowed; }
+
+/* The list of pieces: "01  The park  L1". Same look as the layer rows in 03 Fit:
+   small gray mono number, name in bold Inter, small mono tag on the right */
+.make-pieces { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.make-piece {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  font-family: var(--font-body);
+  font-size: 15px;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.make-piece:hover { background: var(--soft); }
+.make-piece.active { border-width: 2px; padding: 11px; background: var(--soft); }
+.make-piece strong { font-weight: 600; }
+.make-piece .mono { font-size: 12px; color: var(--muted); }
+.make-piece .tag { margin-left: auto; font-size: 11px; color: var(--ink); }
+
+/* Above the preview: the size, and the Flat file / 3D switch */
+.head-right { display: flex; align-items: center; gap: 14px; }
+.view-row { width: max-content; margin: 0 0 10px auto; }   /* Front / Angle / Side / Exploded, on the right */
+.check-label { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.check-label input { accent-color: var(--ink); width: 16px; height: 16px; }
+
+/* The file preview: the SVG itself, on white, inside the gray panel */
+.make-preview { background: var(--soft); padding: 24px; }
+.make-preview svg {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 70vh;
+  margin: 0 auto;
+  background: var(--paper);
+}
+/* ON SCREEN ONLY: a light fill shows which side is the piece (holes stay white),
+   and the cut line is drawn 1.5 screen pixels wide so it's easy to see.
+   (The downloaded file keeps fill="none" and a 0.01 in line.) */
+.make-preview #cut path { fill: var(--soft); vector-effect: non-scaling-stroke; stroke-width: 1.5px; }
+.make-preview .window-guide { vector-effect: non-scaling-stroke; stroke-width: 1px; }
+.make-note { font-size: 13px; margin-top: 10px; }
+
+/* Right side */
+.make-side .label { margin-top: 22px; }
+.make-side #engrave-box .label { margin-top: 0; }
+.text-input {
+  width: 100%;
+  font: inherit;
+  font-weight: 600;                           /* Inter SemiBold, like the engraving itself */
+  font-size: 15px;
+  padding: 9px 10px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+}
+
+/* The color legend: a little sample, then what it means */
+.legend { list-style: none; margin: 0; padding: 0; font-size: 13px; color: #333; }
+.legend li { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid #eee; }
+.legend strong { color: var(--ink); }
+.swatch-line { flex: none; width: 28px; height: 2px; margin-top: 8px; background: #FF0000; }
+.swatch-fill { flex: none; width: 28px; height: 16px; }
+.swatch-fill.blue  { background: #0000FF; }
+.swatch-fill.black { background: #000000; }
+.wide-btn { width: 100%; margin-top: 24px; }
 
 /* Placeholder text for steps that aren't built yet */
 .placeholder { color: var(--muted); padding: 40px; border: 1px dashed var(--line); background: var(--soft); }

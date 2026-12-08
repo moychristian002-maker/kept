@@ -18,6 +18,12 @@
 
   <!-- p5.js 1.x from a CDN (draws the scene canvas in step 02 Build) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+
+  <!-- Two small libraries for step 04 Make (see make.js):
+       polygon-clipping merges each layer's shapes into one outline for the laser,
+       JSZip packs all the SVG files into one ZIP download -->
+  <script src="https://cdn.jsdelivr.net/npm/polygon-clipping@0.15.7/dist/polygon-clipping.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 </head>
 <body>
 
@@ -100,6 +106,8 @@
       <!-- LAYERS: one tab per place. Built by renderLayerTabs() in sketch.js -->
       <div class="layer-tabs">
         <span class="label">Layers</span>
+        <!-- Drag a tab left (toward the back) or right (toward the front) to reorder.
+             See "SCENE BUILDER: layer order" in sketch.js -->
         <div id="layer-tabs" class="tabs"></div>
       </div>
 
@@ -227,10 +235,75 @@
       </div>
     </section>
 
-    <!-- ===== STEP 04: SVG EXPORT (piece 4, not built yet) ===== -->
+    <!-- ===== STEP 04: MAKE (piece 4) — the laser-cut files. See make.js ===== -->
     <section id="step-make" class="step" hidden>
-      <h1>Make</h1>
-      <p class="placeholder mono">SVG export for the laser cutter — coming in piece 4.</p>
+      <div class="page-head">
+        <h1>Make it</h1>
+        <!-- Laser cut / Print a template. Print comes in piece 4c. -->
+        <div class="view-buttons">
+          <button class="view-btn active" type="button">Laser cut</button>
+          <button class="view-btn" type="button" disabled title="Coming in piece 4c">Print a template</button>
+        </div>
+      </div>
+
+      <div class="make">
+        <!-- LEFT: every piece, back to front. Built by renderMake() in make.js -->
+        <aside>
+          <p class="label">Pieces · back to front</p>
+          <div id="make-pieces" class="make-pieces"></div>
+          <label class="check-label"><input type="checkbox" id="include-front" checked> Include a frame front</label>
+        </aside>
+
+        <!-- MIDDLE: the selected piece's file, shown on the page -->
+        <div class="make-middle">
+          <div class="canvas-head">
+            <h2 id="make-title">01 · Background</h2>
+            <div class="head-right">
+              <span id="make-size" class="mono">8 × 10 in</span>
+              <!-- Flat file = the selected piece's SVG. 3D = every piece stacked (setMakeMode in make.js) -->
+              <div class="view-buttons">
+                <button class="view-btn mode-btn active" type="button" data-mode="flat">Flat file</button>
+                <button class="view-btn mode-btn" type="button" data-mode="3d">3D</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- FLAT FILE: the SVG goes in here -->
+          <div id="make-preview" class="make-preview"></div>
+
+          <!-- 3D: the same 3D preview as 03 Fit gets moved in here (see movePreviewTo in fit.js) -->
+          <div id="make-3d" hidden>
+            <div class="view-buttons view-row">
+              <button class="view-btn" type="button" data-view="front">Front</button>
+              <button class="view-btn active" type="button" data-view="angle">Angle</button>
+              <button class="view-btn" type="button" data-view="side">Side</button>
+              <button class="view-btn" type="button" data-view="exploded">Exploded</button>
+            </div>
+            <div id="make-3d-holder" class="preview-holder"></div>
+          </div>
+
+          <p id="make-note" class="hint make-note"></p>
+        </div>
+
+        <!-- RIGHT: engraved text, the color legend, and Download -->
+        <aside class="make-side">
+          <div id="engrave-box">
+            <p class="label">Engraved text</p>
+            <input type="text" id="engrave-text" class="text-input" maxlength="40" placeholder="(no text)">
+            <p class="hint small-hint">Engraved in blue on this layer. Empty = no text.</p>
+          </div>
+
+          <p class="label">What the colors mean</p>
+          <ul class="legend">
+            <li><span class="swatch-line"></span><div><strong>Red line · vector cut</strong><br>Cuts all the way through. This is the piece's outline.</div></li>
+            <li><span class="swatch-fill blue"></span><div><strong>Blue fill · engrave</strong><br>Marks the surface without cutting, like names.</div></li>
+            <li><span class="swatch-fill black"></span><div><strong>Black fill · raster</strong><br>Burns a filled area, like shading. (Not used yet.)</div></li>
+          </ul>
+
+          <button id="download-zip" class="btn-primary wide-btn" type="button">Download SVGs</button>
+          <p class="hint small-hint">One ZIP file, with one SVG per piece at real size.</p>
+        </aside>
+      </div>
     </section>
   </main>
 
@@ -246,6 +319,7 @@
   <script src="./shapes.js"></script>
   <script src="./storage.js"></script>
   <script src="./fit.js"></script>
+  <script src="./make.js"></script>
   <script src="./sketch.js"></script>
 </body>
 </html>

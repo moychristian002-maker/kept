@@ -16,9 +16,10 @@
 //   - "snap to ground" and "show other layers"
 //   - 2b: undo/redo, select several, turn, flip, duplicate, bring forward /
 //     send back, copy / cut / paste, arrow-key nudges, keyboard shortcuts,
-//     the place's photos
+//     the place's photos, reordering the layers (drag the tabs)
 //
 // PIECE 3: FIT (step 03 Fit) lives in its own file, fit.js
+// PIECE 4: MAKE (step 04 Make, the laser files) lives in make.js
 // =====================================================================
 
 
@@ -57,6 +58,9 @@ const MAX_PLACES = 5;
 //   Each layer can also have (also set in 03 Fit):
 //   - hills: its own hills slider, 0 (flat) to 2. Missing = 1 (same as the rest)
 //   - color: a color you picked for it. Missing = the palette's color
+//   - engrave: the text engraved on it (set in 04 Make). Missing = its name in capitals
+//
+//   (Fit's code is in fit.js, Make's in make.js.)
 let project = {
   frame: { w: 8, h: 10 },
   friend: "",
@@ -101,6 +105,9 @@ function setup() {
 
   // Hook up the Fit step's controls and start its 3D preview (piece 3, fit.js)
   setupFit();
+
+  // Hook up the Make step and load the engraving font (piece 4, make.js)
+  setupMake();
 
   // "Gift for [friend's name]" box: save what's typed into the project data
   const friendInput = document.getElementById("friend-name");
@@ -623,6 +630,9 @@ function showStep(step) {
 
   // Opening the Fit step: rebuild its layer list and the 3D preview (fit.js)
   if (step === "fit") openFit();
+
+  // Opening the Make step: rebuild the list of pieces and the file preview (make.js)
+  if (step === "make") openMake();
 }
 
 
@@ -788,7 +798,14 @@ function renderLayerTabs() {
     tab.innerHTML = '<span class="mono">L' + (index + 1) + "</span> ";
     tab.appendChild(document.createTextNode(layer.name));   // as text, so any name is safe
     if (layer.id === currentLayerId) tab.classList.add("active");
-    tab.addEventListener("click", () => selectLayer(layer.id));
+    tab.title = "Click to open. Drag left or right to move it back or forward.";
+    tab.addEventListener("click", () => {
+      // After a drag, the browser still sends a "click" when the button comes
+      // up. That one doesn't count (endTabDrag opens the layer itself).
+      if (tab.dataset.justDragged) return;
+      selectLayer(layer.id);
+    });
+    makeReorderable(tab, index);                          // drag tabs to reorder (see "layer order" below)
     tabs.appendChild(tab);
   });
 }
@@ -1404,14 +1421,19 @@ function isMac() {
 // SCENE BUILDER: undo and redo
 // ---------------------------------------------------------------------
 // How it works: before every change, we save a SNAPSHOT, a copy of every
-// layer's shapes, written as text with JSON.stringify. Undo puts the last
-// snapshot back. Simple, and it works the same for every kind of change.
+// layer's shapes, written as text with JSON.stringify, plus the order of
+// the layers. Undo puts the last snapshot back. Simple, and it works the
+// same for every kind of change.
 
-// Takes a snapshot of all the scenes right now
+// Takes a snapshot of all the scenes (and the layer order) right now
 function takeSnapshot() {
   const scenes = {};
   for (const layer of project.layers) scenes[layer.id] = layer.shapes;
-  return { layerId: currentLayerId, scenes: JSON.stringify(scenes) };
+  return {
+    layerId: currentLayerId,
+    scenes: JSON.stringify(scenes),
+    order: project.layers.map(l => l.id)       // the layers' ids, back to front
+  };
 }
 
 // Call this BEFORE changing anything, so Undo can bring it back
@@ -1446,6 +1468,18 @@ function restoreSnapshot(snapshot) {
   for (const layer of project.layers) {
     if (scenes[layer.id]) layer.shapes = scenes[layer.id];
   }
+
+  // Put the layers back in the snapshot's order, if it's different.
+  // (Only if it's the same layers: if a place was added or deleted in
+  // 01 Collect since then, we leave the order alone.)
+  const nowOrder = project.layers.map(l => l.id);
+  const sameLayers = snapshot.order && snapshot.order.length === nowOrder.length &&
+                     snapshot.order.every(id => nowOrder.includes(id));
+  if (sameLayers && snapshot.order.join() !== nowOrder.join()) {
+    project.layers = snapshot.order.map(id => getLayer(id));
+    layersReordered();
+  }
+
   // Jump to the layer where that change happened, so you can see what changed
   if (snapshot.layerId !== currentLayerId && getLayer(snapshot.layerId)) {
     selectLayer(snapshot.layerId);
@@ -1455,6 +1489,142 @@ function restoreSnapshot(snapshot) {
   selectedIds = selectedIds.filter(id => layer.shapes.some(s => s.id === id));
   drag = null;
   updateBuilderButtons();
+}
+
+
+// ---------------------------------------------------------------------
+// SCENE BUILDER: layer order (drag the tabs)
+// ---------------------------------------------------------------------
+// The order of project.layers IS the order in the box: first (L1) = back.
+// Moving a layer changes where it sits, so it also changes:
+// - its hills (back layers sit higher with taller hills; see groundY()),
+//   and shapes on the ground ride along
+// - its palette color in 03 Fit (back = light, front = dark), unless you picked its own
+// - its L number everywhere. Its id never changes, so its scene, photos
+//   and notes all go with it.
+// Undo (Ctrl+Z) can undo a move, because snapshots remember the order.
+//
+// The dragging works like browser tabs: the tab you grab follows the mouse,
+// and the other tabs slide out of its way. We do this ourselves with
+// "pointer" events (pointerdown / pointermove / pointerup), instead of the
+// browser's own drag-and-drop, which shows a see-through copy of the tab.
+const TAB_DRAG_START = 4;     // the mouse has to move 4 px before it counts as a drag
+                              // (less than that = a normal click to open the tab)
+const TAB_SLIDE_MS = 150;     // how long the tabs take to slide into place
+let tabDrag = null;           // the tab being dragged right now (null = none)
+
+// Moves the layer at position "from" to position "to" (0 = the back)
+function moveLayer(from, to) {
+  if (from === to || to < 0 || to >= project.layers.length) return;
+  saveForUndo();
+  const [layer] = project.layers.splice(from, 1);   // take it out...
+  project.layers.splice(to, 0, layer);              // ...and put it back in its new spot
+  layersReordered();
+}
+
+// After the order changes: redraw everything that shows it
+function layersReordered() {
+  renderLayerTabs();
+  updateCanvasTitle();          // "L2 · The park"
+  renderPlaces();               // the place cards in 01 Collect
+  refreshPreview();             // the 3D pictures in 03 Fit and 04 Make (fit.js)
+}
+
+// Makes a tab draggable. index = the tab's layer position (0 = the back).
+function makeReorderable(tab, index) {
+  tab.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || tabDrag) return;          // left button only, one drag at a time
+    const tabs = [...document.querySelectorAll("#layer-tabs .tab")];
+    tabDrag = {
+      tab: tab,
+      tabs: tabs,
+      from: index,                                  // where it started
+      to: index,                                    // where it would land right now
+      startX: e.clientX,                            // where the mouse started
+      moved: false,                                 // has it moved enough to be a drag?
+      // Each tab's left edge and width when the drag started (in screen pixels)
+      boxes: tabs.map(t => t.getBoundingClientRect())
+    };
+    // Keep getting the mouse's moves even when it leaves the tab.
+    // (try: in rare cases the browser refuses; dragging still works over the tab)
+    try { tab.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+
+  tab.addEventListener("pointermove", (e) => {
+    if (!tabDrag || tabDrag.tab !== tab) return;
+    const dx = e.clientX - tabDrag.startX;          // how far the mouse has moved
+    if (!tabDrag.moved) {
+      if (Math.abs(dx) < TAB_DRAG_START) return;    // not yet: maybe it's just a click
+      tabDrag.moved = true;
+      tab.classList.add("lifted");                  // the grabbed tab sits on top
+      document.getElementById("layer-tabs").classList.add("sorting");   // the others can slide
+    }
+    dragTabTo(dx);
+  });
+
+  tab.addEventListener("pointerup", () => endTabDrag(tab));
+  tab.addEventListener("pointercancel", () => endTabDrag(tab));
+}
+
+// While dragging: move the grabbed tab with the mouse (dx pixels from where
+// it started), and slide the tabs it has passed over to fill its old spot.
+function dragTabTo(dx) {
+  const d = tabDrag;
+  const box = d.boxes[d.from];
+  const first = d.boxes[0], last = d.boxes[d.boxes.length - 1];
+  const gap = d.boxes.length > 1 ? d.boxes[1].left - first.right : 0;   // the space between tabs
+
+  // Keep the tab inside the row of tabs
+  dx = constrain(dx, first.left - box.left, last.right - box.right);
+  d.tab.style.transform = "translateX(" + dx + "px)";
+
+  // Where would it land? Count the other tabs whose middle it has passed.
+  const middle = box.left + box.width / 2 + dx;
+  let to = 0;
+  d.boxes.forEach((b, i) => {
+    if (i !== d.from && b.left + b.width / 2 < middle) to++;
+  });
+  d.to = to;
+
+  // Slide the tabs in between by the grabbed tab's width (+ the gap),
+  // toward the spot it left. Everything else stays put.
+  const shift = box.width + gap;
+  d.tabs.forEach((t, i) => {
+    if (i === d.from) return;
+    let x = 0;
+    if (d.from < to && i > d.from && i <= to) x = -shift;   // dragging right: they move left
+    if (to < d.from && i >= to && i < d.from) x = shift;    // dragging left: they move right
+    t.style.transform = x ? "translateX(" + x + "px)" : "";
+  });
+}
+
+// Mouse button up: glide the tab into its new spot, then really move the layer
+function endTabDrag(tab) {
+  const d = tabDrag;
+  if (!d || d.tab !== tab) return;
+  if (!d.moved) { tabDrag = null; return; }         // it was just a click: the tab opens as usual
+  tab.dataset.justDragged = "yes";
+
+  // How far the new spot is from where it started: the widths of the tabs it passed
+  const gap = d.boxes.length > 1 ? d.boxes[1].left - d.boxes[0].right : 0;
+  let x = 0;
+  d.boxes.forEach((b, i) => {
+    if (d.from < d.to && i > d.from && i <= d.to) x += b.width + gap;
+    if (d.to < d.from && i >= d.to && i < d.from) x -= b.width + gap;
+  });
+  tab.classList.remove("lifted");                   // let it glide (it has a transition again)
+  tab.style.transform = "translateX(" + x + "px)";
+
+  // When the glide is done, change the real order and redraw the tabs.
+  // The grabbed layer also becomes the open one, like a browser tab does.
+  setTimeout(() => {
+    const layerId = project.layers[d.from].id;
+    document.getElementById("layer-tabs").classList.remove("sorting");
+    tabDrag = null;
+    moveLayer(d.from, d.to);                        // (does nothing if it landed where it started)
+    if (layerId !== currentLayerId) selectLayer(layerId);
+    else renderLayerTabs();                         // (clears the slide positions)
+  }, TAB_SLIDE_MS);
 }
 
 
