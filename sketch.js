@@ -58,7 +58,7 @@ const MAX_PLACES = 5;
 //   Each layer can also have (also set in 03 Fit):
 //   - hills: its own hills slider, 0 (flat) to 2. Missing = 1 (same as the rest)
 //   - color: a color you picked for it. Missing = the palette's color
-//   - engrave: the text engraved on it (set in 04 Make). Missing = its name in capitals
+//   - engrave: the text engraved on it (set in 04 Make). Missing = no text
 //
 //   (Fit's code is in fit.js, Make's in make.js.)
 let project = {
@@ -801,11 +801,11 @@ function renderLayerTabs() {
     tab.title = "Click to open. Drag left or right to move it back or forward.";
     tab.addEventListener("click", () => {
       // After a drag, the browser still sends a "click" when the button comes
-      // up. That one doesn't count (endTabDrag opens the layer itself).
+      // up. That one doesn't count (the drag already opened the layer).
       if (tab.dataset.justDragged) return;
       selectLayer(layer.id);
     });
-    makeReorderable(tab, index);                          // drag tabs to reorder (see "layer order" below)
+    makeReorderable(tab, index, TAB_LIST);                // drag tabs to reorder (see "layer order" below)
     tabs.appendChild(tab);
   });
 }
@@ -1493,7 +1493,7 @@ function restoreSnapshot(snapshot) {
 
 
 // ---------------------------------------------------------------------
-// SCENE BUILDER: layer order (drag the tabs)
+// SCENE BUILDER: layer order (drag the tabs here, or the layers in 04 Make)
 // ---------------------------------------------------------------------
 // The order of project.layers IS the order in the box: first (L1) = back.
 // Moving a layer changes where it sits, so it also changes:
@@ -1504,14 +1504,26 @@ function restoreSnapshot(snapshot) {
 //   and notes all go with it.
 // Undo (Ctrl+Z) can undo a move, because snapshots remember the order.
 //
-// The dragging works like browser tabs: the tab you grab follows the mouse,
-// and the other tabs slide out of its way. We do this ourselves with
+// The dragging works like browser tabs: the tab (or row) you grab follows the
+// mouse, and the others slide out of its way. We do this ourselves with
 // "pointer" events (pointerdown / pointermove / pointerup), instead of the
 // browser's own drag-and-drop, which shows a see-through copy of the tab.
-const TAB_DRAG_START = 4;     // the mouse has to move 4 px before it counts as a drag
-                              // (less than that = a normal click to open the tab)
-const TAB_SLIDE_MS = 150;     // how long the tabs take to slide into place
-let tabDrag = null;           // the tab being dragged right now (null = none)
+const DRAG_START_PX = 4;      // the mouse has to move 4 px before it counts as a drag
+                              // (less than that = a normal click)
+const SLIDE_MS = 150;         // how long things take to slide into place
+let orderDrag = null;         // the tab or row being dragged right now (null = none)
+
+// The layer tabs in 02 Build: dragged side to side.
+// After a drag, the dragged layer opens, like a browser tab does.
+const TAB_LIST = {
+  holder: "layer-tabs",
+  items: "#layer-tabs .tab",
+  axis: "x",
+  done: (layerId) => {
+    if (layerId !== currentLayerId) selectLayer(layerId);
+    else renderLayerTabs();                         // (clears the slide positions)
+  }
+};
 
 // Moves the layer at position "from" to position "to" (0 = the back)
 function moveLayer(from, to) {
@@ -1528,105 +1540,125 @@ function layersReordered() {
   updateCanvasTitle();          // "L2 · The park"
   renderPlaces();               // the place cards in 01 Collect
   refreshPreview();             // the 3D pictures in 03 Fit and 04 Make (fit.js)
+  if (makeIsOpen()) renderMake();   // the piece list in 04 Make (make.js)
 }
 
-// Makes a tab draggable. index = the tab's layer position (0 = the back).
-function makeReorderable(tab, index) {
-  tab.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || tabDrag) return;          // left button only, one drag at a time
-    const tabs = [...document.querySelectorAll("#layer-tabs .tab")];
-    tabDrag = {
-      tab: tab,
-      tabs: tabs,
+// Makes one item in a list draggable, to reorder the layers. Used for the
+// layer tabs in 02 Build (side to side) and the layer rows in 04 Make (up and down).
+//   item  = the tab or row
+//   index = its layer's position (0 = the back)
+//   list  = which list it's in, and how that list works:
+//           { holder: the list's id,
+//             items:  how to find every draggable item in it (a CSS selector),
+//             axis:   "x" = side to side, "y" = up and down,
+//             done:   what to do after a drag (given the moved layer's id) }
+function makeReorderable(item, index, list) {
+  item.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || orderDrag) return;        // left button only, one drag at a time
+    const items = [...document.querySelectorAll(list.items)];
+    orderDrag = {
+      item: item,
+      items: items,
+      list: list,
       from: index,                                  // where it started
       to: index,                                    // where it would land right now
-      startX: e.clientX,                            // where the mouse started
+      start: list.axis === "x" ? e.clientX : e.clientY,   // where the mouse started
       moved: false,                                 // has it moved enough to be a drag?
-      // Each tab's left edge and width when the drag started (in screen pixels)
-      boxes: tabs.map(t => t.getBoundingClientRect())
+      boxes: items.map(el => el.getBoundingClientRect())  // every item's box when the drag started
     };
-    // Keep getting the mouse's moves even when it leaves the tab.
-    // (try: in rare cases the browser refuses; dragging still works over the tab)
-    try { tab.setPointerCapture(e.pointerId); } catch (err) {}
+    // Keep getting the mouse's moves even when it leaves the item.
+    // (try: in rare cases the browser refuses; dragging still works over the item)
+    try { item.setPointerCapture(e.pointerId); } catch (err) {}
   });
 
-  tab.addEventListener("pointermove", (e) => {
-    if (!tabDrag || tabDrag.tab !== tab) return;
-    const dx = e.clientX - tabDrag.startX;          // how far the mouse has moved
-    if (!tabDrag.moved) {
-      if (Math.abs(dx) < TAB_DRAG_START) return;    // not yet: maybe it's just a click
-      tabDrag.moved = true;
-      tab.classList.add("lifted");                  // the grabbed tab sits on top
-      document.getElementById("layer-tabs").classList.add("sorting");   // the others can slide
+  item.addEventListener("pointermove", (e) => {
+    const d = orderDrag;
+    if (!d || d.item !== item) return;
+    const moved = (list.axis === "x" ? e.clientX : e.clientY) - d.start;   // how far the mouse has moved
+    if (!d.moved) {
+      if (Math.abs(moved) < DRAG_START_PX) return;  // not yet: maybe it's just a click
+      d.moved = true;
+      item.classList.add("lifted");                 // the grabbed item sits on top
+      document.getElementById(list.holder).classList.add("sorting");   // the others can slide
     }
-    dragTabTo(dx);
+    dragItemTo(moved);
   });
 
-  tab.addEventListener("pointerup", () => endTabDrag(tab));
-  tab.addEventListener("pointercancel", () => endTabDrag(tab));
+  item.addEventListener("pointerup", () => endOrderDrag(item));
+  item.addEventListener("pointercancel", () => endOrderDrag(item));
 }
 
-// While dragging: move the grabbed tab with the mouse (dx pixels from where
-// it started), and slide the tabs it has passed over to fill its old spot.
-function dragTabTo(dx) {
-  const d = tabDrag;
+// A box's start (its left, or its top) and its size (width, or height),
+// along the direction we're dragging in
+function boxStart(box, axis) { return axis === "x" ? box.left : box.top; }
+function boxSize(box, axis)  { return axis === "x" ? box.width : box.height; }
+
+// The space between two items in the list
+function listGap(boxes, axis) {
+  return boxes.length > 1 ? boxStart(boxes[1], axis) - (boxStart(boxes[0], axis) + boxSize(boxes[0], axis)) : 0;
+}
+
+// While dragging: move the grabbed item with the mouse ("moved" pixels from
+// where it started), and slide the items it has passed to fill its old spot.
+function dragItemTo(moved) {
+  const d = orderDrag, axis = d.list.axis;
   const box = d.boxes[d.from];
   const first = d.boxes[0], last = d.boxes[d.boxes.length - 1];
-  const gap = d.boxes.length > 1 ? d.boxes[1].left - first.right : 0;   // the space between tabs
+  const slide = axis === "x" ? "translateX" : "translateY";
 
-  // Keep the tab inside the row of tabs
-  dx = constrain(dx, first.left - box.left, last.right - box.right);
-  d.tab.style.transform = "translateX(" + dx + "px)";
+  // Keep it inside the list (in 04 Make that means it can't pass the
+  // background or the frame front, because they aren't in the list)
+  moved = constrain(moved,
+                    boxStart(first, axis) - boxStart(box, axis),
+                    boxStart(last, axis) + boxSize(last, axis) - boxStart(box, axis) - boxSize(box, axis));
+  d.item.style.transform = slide + "(" + moved + "px)";
 
-  // Where would it land? Count the other tabs whose middle it has passed.
-  const middle = box.left + box.width / 2 + dx;
+  // Where would it land? Count the other items whose middle it has passed.
+  const middle = boxStart(box, axis) + boxSize(box, axis) / 2 + moved;
   let to = 0;
   d.boxes.forEach((b, i) => {
-    if (i !== d.from && b.left + b.width / 2 < middle) to++;
+    if (i !== d.from && boxStart(b, axis) + boxSize(b, axis) / 2 < middle) to++;
   });
   d.to = to;
 
-  // Slide the tabs in between by the grabbed tab's width (+ the gap),
+  // Slide the items in between by the grabbed item's size (+ the gap),
   // toward the spot it left. Everything else stays put.
-  const shift = box.width + gap;
-  d.tabs.forEach((t, i) => {
+  const shift = boxSize(box, axis) + listGap(d.boxes, axis);
+  d.items.forEach((el, i) => {
     if (i === d.from) return;
     let x = 0;
-    if (d.from < to && i > d.from && i <= to) x = -shift;   // dragging right: they move left
-    if (to < d.from && i >= to && i < d.from) x = shift;    // dragging left: they move right
-    t.style.transform = x ? "translateX(" + x + "px)" : "";
+    if (d.from < to && i > d.from && i <= to) x = -shift;   // dragged right / down: they move left / up
+    if (to < d.from && i >= to && i < d.from) x = shift;    // dragged left / up: they move right / down
+    el.style.transform = x ? slide + "(" + x + "px)" : "";
   });
 }
 
-// Mouse button up: glide the tab into its new spot, then really move the layer
-function endTabDrag(tab) {
-  const d = tabDrag;
-  if (!d || d.tab !== tab) return;
-  if (!d.moved) { tabDrag = null; return; }         // it was just a click: the tab opens as usual
-  tab.dataset.justDragged = "yes";
+// Mouse button up: glide the item into its new spot, then really move the layer
+function endOrderDrag(item) {
+  const d = orderDrag;
+  if (!d || d.item !== item) return;
+  if (!d.moved) { orderDrag = null; return; }       // it was just a click: it works as usual
+  item.dataset.justDragged = "yes";                 // (so the click that follows is ignored)
 
-  // How far the new spot is from where it started: the widths of the tabs it passed
-  const gap = d.boxes.length > 1 ? d.boxes[1].left - d.boxes[0].right : 0;
-  let x = 0;
+  // How far the new spot is from where it started: the sizes of the items it passed
+  const axis = d.list.axis, gap = listGap(d.boxes, axis);
+  let offset = 0;
   d.boxes.forEach((b, i) => {
-    if (d.from < d.to && i > d.from && i <= d.to) x += b.width + gap;
-    if (d.to < d.from && i >= d.to && i < d.from) x -= b.width + gap;
+    if (d.from < d.to && i > d.from && i <= d.to) offset += boxSize(b, axis) + gap;
+    if (d.to < d.from && i >= d.to && i < d.from) offset -= boxSize(b, axis) + gap;
   });
-  tab.classList.remove("lifted");                   // let it glide (it has a transition again)
-  tab.style.transform = "translateX(" + x + "px)";
+  item.classList.remove("lifted");                  // let it glide (it has a transition again)
+  item.style.transform = (axis === "x" ? "translateX" : "translateY") + "(" + offset + "px)";
 
-  // When the glide is done, change the real order and redraw the tabs.
-  // The grabbed layer also becomes the open one, like a browser tab does.
+  // When the glide is done, change the real order, then let the list redraw itself
   setTimeout(() => {
     const layerId = project.layers[d.from].id;
-    document.getElementById("layer-tabs").classList.remove("sorting");
-    tabDrag = null;
+    document.getElementById(d.list.holder).classList.remove("sorting");
+    orderDrag = null;
     moveLayer(d.from, d.to);                        // (does nothing if it landed where it started)
-    if (layerId !== currentLayerId) selectLayer(layerId);
-    else renderLayerTabs();                         // (clears the slide positions)
-  }, TAB_SLIDE_MS);
+    d.list.done(layerId);
+  }, SLIDE_MS);
 }
-
 
 // ---------------------------------------------------------------------
 // SCENE BUILDER: changing shapes (add, delete, flip, duplicate, order, nudge)

@@ -362,20 +362,21 @@ h2 {
 .tab:hover { color: var(--ink); }
 .tab.active { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
 
-/* REORDERING LAYERS: drag a tab left or right, like browser tabs (see sketch.js) */
-.tab {
-  position: relative;            /* so the grabbed tab can sit on top of the others */
-  touch-action: none;            /* on touch screens, dragging a tab doesn't scroll the page */
-  user-select: none;             /* dragging doesn't highlight the tab's text */
+/* REORDERING LAYERS, like browser tabs (see "layer order" in sketch.js):
+   drag a tab in 02 Build left or right, or a layer row in 04 Make up or down */
+.tab, .layer-piece {
+  position: relative;            /* so the grabbed one can sit on top of the others */
+  touch-action: none;            /* on touch screens, dragging doesn't scroll the page */
+  user-select: none;             /* dragging doesn't highlight the text */
   -webkit-user-drag: none;       /* never start the browser's own drag (the see-through copy) */
 }
-/* No outline box around a tab after clicking or dragging it with the mouse.
+/* No outline box after clicking or dragging with the mouse.
    (Using the keyboard's Tab key still shows one, so you can see where you are.) */
-.tab:focus { outline: none; }
-.tab:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
-.tabs.sorting .tab { transition: transform 150ms ease; }   /* while dragging, the others SLIDE */
-.tabs.sorting { cursor: grabbing; }
-.tabs.sorting .tab.lifted {      /* the tab you're holding: follows the mouse with no delay */
+.tab:focus, .layer-piece:focus { outline: none; }
+.tab:focus-visible, .layer-piece:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.sorting .tab, .sorting .layer-piece { transition: transform 150ms ease; }   /* while dragging, the others SLIDE */
+.sorting { cursor: grabbing; }
+.sorting .lifted {               /* the one you're holding: follows the mouse with no delay */
   transition: none;
   z-index: 2;
   background: var(--paper);

@@ -5,7 +5,7 @@
 // WHAT IT MAKES (4a): one SVG file per piece of the shadowbox, back to front,
 // all packed into one ZIP file:
 //   01 Background   a plain rectangle (the board at the very back)
-//   02.. layers     one per place: its scene's outline, plus its name engraved
+//   02.. layers     one per place: its scene's outline, plus any text you add (engraved)
 //   last Frame front (optional) a rectangle with a window cut out, that sits
 //                   on top and hides the edges of the layers
 // Every piece is the same size as the frame (8 x 10 in), so they all line up.
@@ -145,10 +145,10 @@ function makePieces() {
   return pieces;
 }
 
-// The text engraved on a layer: what you typed, or (if you never typed
-// anything) the place's name. An empty box = no text.
+// The text engraved on a layer: whatever you typed in the "Engraved text"
+// box. Nothing is engraved unless you type something.
 function engraveText(layer) {
-  return layer.engrave ?? layer.name;
+  return layer.engrave ?? "";
 }
 
 // How wide a text is, in units, at a font size (measured with the real
@@ -354,6 +354,18 @@ function pieceSVG(piece, forPreview) {
 // ---------------------------------------------------------------------
 // THE MAKE PAGE
 // ---------------------------------------------------------------------
+// The layer rows in the piece list: dragged up and down to reorder the
+// layers (the same dragging as the tabs in 02 Build; see "layer order" in
+// sketch.js). The background and the frame front aren't in this list, so
+// they always stay first and last.
+// After a drag, the dragged layer is the one shown.
+const MAKE_LIST = {
+  holder: "make-pieces",
+  items: "#make-pieces .layer-piece",
+  axis: "y",
+  done: (layerId) => { makeSelected = layerId; renderMake(); }
+};
+
 function renderMake() {
   const pieces = makePieces();
 
@@ -371,7 +383,17 @@ function renderMake() {
     if (piece.kind === "back") tag = "BOARD";
     if (piece.kind === "layer") tag = "L" + (project.layers.indexOf(piece.layer) + 1);
     btn.appendChild(makeEl("span", "mono tag", tag));
-    btn.addEventListener("click", () => { makeSelected = piece.key; renderMake(); });
+    btn.addEventListener("click", () => {
+      if (btn.dataset.justDragged) return;            // (the click a drag ends with doesn't count)
+      makeSelected = piece.key;
+      renderMake();
+    });
+    // Layers can be dragged up and down to change their order
+    if (piece.kind === "layer") {
+      btn.classList.add("layer-piece");
+      btn.title = "Click to see it. Drag up or down to move it back or forward.";
+      makeReorderable(btn, project.layers.indexOf(piece.layer), MAKE_LIST);
+    }
     list.appendChild(btn);
   }
 
