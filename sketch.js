@@ -15,7 +15,10 @@
 //   - each layer has its own hills, made with Perlin noise()
 //   - "snap to ground" and "show other layers"
 //   - 2b: undo/redo, select several, turn, flip, duplicate, bring forward /
-//     send back, arrow-key nudges, keyboard shortcuts, the place's photos
+//     send back, copy / cut / paste, arrow-key nudges, keyboard shortcuts,
+//     the place's photos
+//
+// PIECE 3: FIT (step 03 Fit) lives in its own file, fit.js
 // =====================================================================
 
 
@@ -46,11 +49,19 @@ const MAX_PLACES = 5;
 // - photos: every photo you've added from your computer (see the PHOTOS section)
 // - seed:   the "recipe number" for the hills. The same seed always makes
 //           the same hills, so the project looks the same every time it opens.
-//           (Piece 3 adds a "Regenerate" button that picks a new seed.)
+//           (Piece 3b adds a "Generate more" button that tries new seeds.)
+// - style:  the settings from 03 Fit (see fit.js)
+//   - bumpiness: the "Minimal ↔ Bold" slider, 0 (flat) to 1 (bold). 0.5 = normal
+//   - palette:   which color palette colors the layers ("grays", "sunset"...)
+//   - backColor: a color you picked for the background. Missing = the palette's
+//   Each layer can also have (also set in 03 Fit):
+//   - hills: its own hills slider, 0 (flat) to 2. Missing = 1 (same as the rest)
+//   - color: a color you picked for it. Missing = the palette's color
 let project = {
   frame: { w: 8, h: 10 },
   friend: "",
   seed: 2024,
+  style: { bumpiness: 0.5, palette: "grays" },
   photos: [],
   layers: [
     // Two example places (same as the wireframe) so you can see the
@@ -87,6 +98,9 @@ const PHOTO_DRAG_PREFIX = "kept-photo:";
 function setup() {
   // Make the scene builder's canvas and hook up its buttons (piece 2)
   setupBuilder();
+
+  // Hook up the Fit step's controls and start its 3D preview (piece 3, fit.js)
+  setupFit();
 
   // "Gift for [friend's name]" box: save what's typed into the project data
   const friendInput = document.getElementById("friend-name");
@@ -606,6 +620,9 @@ function showStep(step) {
   // Opening the Build step: refresh the layer tabs (places may have been
   // renamed, added or deleted) and size the canvas to fit the screen
   if (step === "build") openBuilder();
+
+  // Opening the Fit step: rebuild its layer list and the 3D preview (fit.js)
+  if (step === "fit") openFit();
 }
 
 
@@ -883,14 +900,25 @@ function groundY(layer, x) {
   // depth: 0 = the back layer (L1), 1 = the front layer (the last one)
   const depth = count > 1 ? index / (count - 1) : 1;
 
+  // The two hills settings from 03 Fit (see fit.js):
+  // bold  = the "Minimal ↔ Bold" slider for the whole box: 0 = flat, 0.5 = normal, 1 = twice as tall
+  // hills = this layer's own slider: 0 = flat, 1 = same as the rest, 2 = twice as tall
+  // (Old saves don't have them yet, so ?? gives the normal value instead.)
+  const bold  = project.style?.bumpiness ?? 0.5;
+  const hills = layer.hills ?? 1;
+
   // lerp(a, b, t) blends from a to b: t = 0 gives a, t = 1 gives b
   const baseY      = frameH() * lerp(0.55, 0.85, depth);  // how far down the frame the ground sits
-  const hillHeight = frameH() * lerp(0.10, 0.03, depth);  // how tall the hills are
+  const hillHeight = frameH() * lerp(0.10, 0.03, depth)   // how tall the hills are...
+                     * (bold * 2) * hills;                //    ...times the two sliders
 
-  // x * 0.004 = how stretched the hills are (smaller number = wider, smoother hills).
+  // stretch = how close together the hills are (smaller number = wider, smoother
+  // hills). Bolder = a bit closer together. At the normal 0.5 it's 0.004.
+  const stretch = 0.004 * lerp(0.7, 1.3, bold);
+
   // layer.id * 100 = each layer reads a different "row" of noise, so every
   // layer gets its own hills, and they don't change when layers are renamed.
-  const n = noise(x * 0.004, layer.id * 100);
+  const n = noise(x * stretch, layer.id * 100);
 
   // n is 0..1, so (n - 0.5) * 2 is -1..1: the ground goes above and below baseY
   return baseY + (n - 0.5) * 2 * hillHeight;

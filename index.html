@@ -175,10 +175,56 @@
       </div>
     </section>
 
-    <!-- ===== STEP 03: STACKED LAYERS + LANDSCAPE (piece 3, not built yet) ===== -->
+    <!-- ===== STEP 03: FIT (piece 3) — style the whole box and see it in 3D. See fit.js ===== -->
     <section id="step-fit" class="step" hidden>
-      <h1>Fit</h1>
-      <p class="placeholder mono">Stacked layers and generated hills — coming in piece 3.</p>
+      <div class="fit">
+
+        <!-- LEFT: the style controls -->
+        <aside class="fit-panel">
+          <h1>Fit it to them</h1>
+
+          <!-- One slider for the hills of the WHOLE box -->
+          <p class="label">Minimal ↔ Bold</p>
+          <input type="range" id="bold-slider" class="wide-range" min="0" max="100" value="50">
+          <div class="range-ends">
+            <span>Flat, clean silhouettes</span>
+            <span>More hills</span>
+          </div>
+
+          <!-- Palette buttons, built by renderPalettes() in fit.js -->
+          <p class="label">Colors</p>
+          <div id="palette-list" class="palette-list"></div>
+          <p class="hint small-hint">Colors are only for this preview. The laser files stay red / blue / black.</p>
+
+          <!-- One row per layer (color + its own hills), built by renderFitLayers() -->
+          <div class="label-row">
+            <p class="label">Layers · back to front</p>
+          </div>
+          <div id="fit-layers" class="fit-layers"></div>
+        </aside>
+
+        <!-- RIGHT: the 3D preview -->
+        <div class="fit-preview">
+          <div class="canvas-head">
+            <p class="label">Live preview · drag to turn</p>
+            <!-- Camera angles. data-view matches a name in VIEWS in fit.js -->
+            <div class="view-buttons">
+              <button class="view-btn" type="button" data-view="front">Front</button>
+              <button class="view-btn active" type="button" data-view="angle">Angle</button>
+              <button class="view-btn" type="button" data-view="side">Side</button>
+              <button class="view-btn" type="button" data-view="exploded">Exploded</button>
+            </div>
+          </div>
+
+          <!-- The second p5 sketch (3D) puts its canvas in here -->
+          <div id="preview-holder" class="preview-holder"></div>
+
+          <div class="step-footer">
+            <p class="hint">Changes here show up in 02 Build too: shapes on the ground ride along with the hills.</p>
+            <button id="next-make" class="btn-primary">Next: make it →</button>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- ===== STEP 04: SVG EXPORT (piece 4, not built yet) ===== -->
@@ -199,6 +245,7 @@
        shapes.js (the starter shapes) comes first because sketch.js uses it. -->
   <script src="./shapes.js"></script>
   <script src="./storage.js"></script>
+  <script src="./fit.js"></script>
   <script src="./sketch.js"></script>
 </body>
 </html>
