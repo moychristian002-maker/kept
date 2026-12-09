@@ -265,11 +265,14 @@ function renderFitLayers() {
     hillsInput.min = 0;
     hillsInput.max = 200;
     hillsInput.value = Math.round((layer.hills ?? 1) * 100);
-    hillsInput.title = "This layer's hills: flatter or bumpier than the rest";
+    hillsInput.title = "This layer's ground: flatter or bumpier than the rest (same as Size in 02 Build)";
     hillsInput.addEventListener("input", () => {
+      // Undo (in 02 Build) remembers the ground's size too, so save once per drag
+      if (!groundSliding) { saveForUndo(); groundSliding = true; }
       layer.hills = Number(hillsInput.value) / 100;
       refreshPreview();
     });
+    hillsInput.addEventListener("change", () => groundSliding = false);
     hillsLabel.appendChild(hillsInput);
     hillsLabel.appendChild(makeEl("span", "mono", "Bumpy"));
     controls.appendChild(hillsLabel);

@@ -376,6 +376,9 @@ function renderMake() {
     const btn = makeEl("button", "make-piece");
     btn.type = "button";
     if (piece.key === makeSelected) btn.classList.add("active");
+    // Grip dots on the layers, to show they can be dragged. The background
+    // and frame front get the same space with no dots, so the rows line up.
+    btn.appendChild(makeEl("span", piece.kind === "layer" ? "grip" : "grip empty"));
     // Same look as the layer rows in 03 Fit: number, name in bold, a small tag
     btn.appendChild(makeEl("span", "mono", piece.number));
     btn.appendChild(makeEl("strong", "", piece.name));      // as text, so any name is safe

@@ -12,7 +12,7 @@
 // PIECE 2: the SCENE BUILDER (step 02 Build), see "SCENE BUILDER" below
 //   - one canvas per layer, with tabs to switch layers
 //   - starter shapes (from shapes.js): add, move, resize, delete
-//   - each layer has its own hills, made with Perlin noise()
+//   - each layer has its own ground: hills, slope, steps... (see ground.js)
 //   - "snap to ground" and "show other layers"
 //   - 2b: undo/redo, select several, turn, flip, duplicate, bring forward /
 //     send back, copy / cut / paste, arrow-key nudges, keyboard shortcuts,
@@ -55,8 +55,10 @@ const MAX_PLACES = 5;
 //   - bumpiness: the "Minimal ↔ Bold" slider, 0 (flat) to 1 (bold). 0.5 = normal
 //   - palette:   which color palette colors the layers ("grays", "sunset"...)
 //   - backColor: a color you picked for the background. Missing = the palette's
-//   Each layer can also have (also set in 03 Fit):
-//   - hills: its own hills slider, 0 (flat) to 2. Missing = 1 (same as the rest)
+//   Each layer can also have:
+//   - ground, groundFlip, groundLevel: its ground's shape, mirrored or not,
+//     and height in the frame (set in 02 Build; see ground.js)
+//   - hills: the size of its ground, 0 (flat) to 2. Missing = 1 (02 Build or 03 Fit)
 //   - color: a color you picked for it. Missing = the palette's color
 //   - engrave: the text engraved on it (set in 04 Make). Missing = no text
 //
@@ -720,6 +722,9 @@ function setupBuilder() {
   // One button per starter shape in the side panel
   buildShapeButtons();
 
+  // The Ground controls in the side panel (ground.js)
+  setupGround();
+
   // Buttons under the canvas: each one runs one of the functions below
   onClick("undo-btn", undo);
   onClick("redo-btn", redo);
@@ -745,11 +750,6 @@ function setupBuilder() {
   // The big photo viewer closes when you click it (Esc closes it too)
   const viewer = document.getElementById("photo-viewer");
   viewer.addEventListener("click", () => viewer.close());
-
-  // The shortcut list says "⌘" on a Mac and "Ctrl" everywhere else
-  for (const el of document.querySelectorAll(".mod-key")) {
-    el.textContent = isMac() ? "⌘" : "Ctrl";
-  }
 }
 
 // Makes the shape buttons (Tree, Bench, Hoop...) in the side panel.
@@ -780,6 +780,7 @@ function openBuilder() {
   renderLayerTabs();
   updateCanvasTitle();
   renderReferencePhotos();
+  renderGroundPanel();
   updateBuilderButtons();
   fitCanvas();
 }
@@ -818,6 +819,7 @@ function selectLayer(id) {
   renderLayerTabs();
   updateCanvasTitle();
   renderReferencePhotos();
+  renderGroundPanel();        // this layer's ground settings (ground.js)
   updateBuilderButtons();
 }
 
@@ -899,47 +901,11 @@ function mouseInUnits() {
 
 
 // ---------------------------------------------------------------------
-// SCENE BUILDER: the ground (hills made with Perlin noise)
+// SCENE BUILDER: the ground
 // ---------------------------------------------------------------------
-// Gives the height of the ground (its y, in units) at position x on a layer.
-//
-// noise() is p5's Perlin noise: it gives a random number between 0 and 1,
-// but SMOOTH random. Numbers next to each other are close together, so as
-// x moves along, the value rises and falls gently, like hills.
-//
-// Layers further back sit higher in the frame and get taller hills. Layers
-// in front sit lower with gentler hills. That way each layer peeks out
-// above the one in front of it, like the proposal's shadowbox.
-function groundY(layer, x) {
-  const index = project.layers.indexOf(layer);
-  const count = project.layers.length;
-
-  // depth: 0 = the back layer (L1), 1 = the front layer (the last one)
-  const depth = count > 1 ? index / (count - 1) : 1;
-
-  // The two hills settings from 03 Fit (see fit.js):
-  // bold  = the "Minimal ↔ Bold" slider for the whole box: 0 = flat, 0.5 = normal, 1 = twice as tall
-  // hills = this layer's own slider: 0 = flat, 1 = same as the rest, 2 = twice as tall
-  // (Old saves don't have them yet, so ?? gives the normal value instead.)
-  const bold  = project.style?.bumpiness ?? 0.5;
-  const hills = layer.hills ?? 1;
-
-  // lerp(a, b, t) blends from a to b: t = 0 gives a, t = 1 gives b
-  const baseY      = frameH() * lerp(0.55, 0.85, depth);  // how far down the frame the ground sits
-  const hillHeight = frameH() * lerp(0.10, 0.03, depth)   // how tall the hills are...
-                     * (bold * 2) * hills;                //    ...times the two sliders
-
-  // stretch = how close together the hills are (smaller number = wider, smoother
-  // hills). Bolder = a bit closer together. At the normal 0.5 it's 0.004.
-  const stretch = 0.004 * lerp(0.7, 1.3, bold);
-
-  // layer.id * 100 = each layer reads a different "row" of noise, so every
-  // layer gets its own hills, and they don't change when layers are renamed.
-  const n = noise(x * stretch, layer.id * 100);
-
-  // n is 0..1, so (n - 0.5) * 2 is -1..1: the ground goes above and below baseY
-  return baseY + (n - 0.5) * 2 * hillHeight;
-}
+// The ground of each layer (Hills, Slope, Steps...) and its controls in
+// the side panel live in their own file, ground.js. groundY(layer, x)
+// there says where the ground is.
 
 
 // ---------------------------------------------------------------------
@@ -1411,18 +1377,13 @@ function onKeyDown(e) {
                             // (for example Ctrl+D would otherwise make a bookmark)
 }
 
-// Is this a Mac? (Macs use ⌘ instead of Ctrl for shortcuts)
-function isMac() {
-  return /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
-}
-
 
 // ---------------------------------------------------------------------
 // SCENE BUILDER: undo and redo
 // ---------------------------------------------------------------------
 // How it works: before every change, we save a SNAPSHOT, a copy of every
-// layer's shapes, written as text with JSON.stringify, plus the order of
-// the layers. Undo puts the last snapshot back. Simple, and it works the
+// layer's shapes and ground settings, written as text with JSON.stringify,
+// plus the order of the layers. Undo puts the last snapshot back. Simple, and it works the
 // same for every kind of change.
 
 // Takes a snapshot of all the scenes (and the layer order) right now
@@ -1432,8 +1393,17 @@ function takeSnapshot() {
   return {
     layerId: currentLayerId,
     scenes: JSON.stringify(scenes),
+    grounds: JSON.stringify(project.layers.map(groundSettings)),   // (see below)
     order: project.layers.map(l => l.id)       // the layers' ids, back to front
   };
+}
+
+// The ground settings of a layer that Undo remembers (see ground.js)
+const GROUND_KEYS = ["ground", "groundFlip", "groundLevel", "hills"];
+function groundSettings(layer) {
+  const saved = { id: layer.id };
+  for (const key of GROUND_KEYS) saved[key] = layer[key];
+  return saved;
 }
 
 // Call this BEFORE changing anything, so Undo can bring it back
@@ -1468,6 +1438,19 @@ function restoreSnapshot(snapshot) {
   for (const layer of project.layers) {
     if (scenes[layer.id]) layer.shapes = scenes[layer.id];
   }
+
+  // Put each layer's ground settings back (older snapshots don't have them)
+  for (const saved of JSON.parse(snapshot.grounds || "[]")) {
+    const layer = getLayer(saved.id);
+    if (!layer) continue;
+    for (const key of GROUND_KEYS) {
+      // (JSON drops "undefined", so a missing key = it was on the normal value)
+      if (saved[key] === undefined) delete layer[key];
+      else layer[key] = saved[key];
+    }
+  }
+  renderGroundPanel();
+  refreshPreview();
 
   // Put the layers back in the snapshot's order, if it's different.
   // (Only if it's the same layers: if a place was added or deleted in
@@ -1538,7 +1521,8 @@ function moveLayer(from, to) {
 function layersReordered() {
   renderLayerTabs();
   updateCanvasTitle();          // "L2 · The park"
-  renderPlaces();               // the place cards in 01 Collect
+  renderGroundPanel();          // (on Auto, a layer's ground height follows its new spot)
+  renderPlaces();              // the place cards in 01 Collect
   refreshPreview();             // the 3D pictures in 03 Fit and 04 Make (fit.js)
   if (makeIsOpen()) renderMake();   // the piece list in 04 Make (make.js)
 }

@@ -416,6 +416,26 @@ h2 {
 .shape-btn:hover { border-color: var(--ink); background: var(--paper); }
 .shape-btn svg { width: 34px; height: 34px; }
 
+/* GROUND (ground.js): the ground shape buttons use the same look as the
+   starter shapes. The chosen one is dark, like the step buttons. */
+.ground-btn svg { height: 29px; }
+.ground-btn.active, .ground-btn.active:hover { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+/* Flip, Size, Height and Auto under the buttons */
+.ground-controls {
+  display: grid;
+  grid-template-columns: auto 1fr;    /* a button on the left, its slider on the right */
+  gap: 8px 10px;
+  align-items: center;
+  margin-top: 10px;
+}
+.ground-controls .btn-small { font-size: 13px; padding: 5px 10px; }
+.ground-controls #ground-flip.active { background: var(--ink); color: var(--paper); }   /* Flip is on */
+.ground-controls .btn-small:disabled { border-color: var(--line); color: var(--muted); }
+.ground-slider { display: flex; align-items: center; gap: 8px; grid-column: 1 / -1; }
+.ground-slider .mono { font-size: 11px; color: var(--muted); width: 44px; text-transform: uppercase; }
+.ground-slider input { flex: 1; min-width: 0; accent-color: var(--ink); }
+#ground-auto { justify-self: start; }
+
 .canvas-area { min-width: 0; }
 .canvas-head {
   display: flex;
@@ -465,7 +485,7 @@ h2 {
 .btn-small:hover:not(:disabled) { background: var(--soft); }
 .btn-small:disabled { border-color: var(--line); color: #bbb; cursor: not-allowed; }
 
-/* Side panel: section headings ("Photos of this place", "Shortcuts") */
+/* Side panel: section headings ("Ground", "Photos of this place") */
 .tool-panel h3.label { margin: 26px 0 10px; font-weight: 500; }
 
 /* The place's photos, 2 across. Click one to see it big. */
@@ -492,17 +512,6 @@ h2 {
 .photo-viewer img { display: block; max-width: 86vw; max-height: 78vh; }
 .photo-viewer p { margin: 8px 0 0; color: var(--muted); }
 
-/* Shortcut list: small text, with key names in little boxes */
-.shortcut-list { list-style: none; margin: 0; padding: 0; font-size: 12.5px; color: #333; }
-.shortcut-list li { padding: 4px 0; border-bottom: 1px solid #eee; }
-kbd {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  padding: 1px 5px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--soft);
-}
 
 /* ===== STEP 03 FIT (piece 3) ===== */
 /* Controls on the left, 3D preview on the right (like the wireframe) */
@@ -595,7 +604,7 @@ kbd {
 /* Pieces on the left, the file in the middle, settings + Download on the right */
 .make {
   display: grid;
-  grid-template-columns: 210px minmax(0, 1fr) 280px;
+  grid-template-columns: 230px minmax(0, 1fr) 280px;
   gap: 28px;
   align-items: start;
 }
@@ -626,6 +635,21 @@ kbd {
 .make-piece strong { font-weight: 600; }
 .make-piece .mono { font-size: 12px; color: var(--muted); }
 .make-piece .tag { margin-left: auto; font-size: 11px; color: var(--ink); }
+/* The grip: 6 small dots (2 across, 3 down) on the layer rows, the usual
+   sign for "you can drag this". Made with a repeating dot background:
+   one dot in every 4 × 4 px square. */
+.grip {
+  flex: none;
+  align-self: center;
+  width: 8px;
+  height: 12px;
+  margin-right: -2px;
+  background-image: radial-gradient(circle, var(--muted) 1.1px, transparent 1.5px);
+  background-size: 4px 4px;
+}
+.make-piece .grip.empty { background: none; }   /* Background / Frame front: same space, no dots (they can't move) */
+.layer-piece { cursor: grab; }
+.layer-piece:hover .grip { background-image: radial-gradient(circle, var(--ink) 1.1px, transparent 1.5px); }
 
 /* Above the preview: the size, and the Flat file / 3D switch */
 .head-right { display: flex; align-items: center; gap: 14px; }

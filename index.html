@@ -118,28 +118,28 @@
           <p class="hint">Click one to add it. Drag to move, drag a corner square to resize, or grab just outside a corner to turn it.</p>
           <div id="shape-grid" class="shape-grid"></div>
 
+          <!-- This layer's ground: its shape, size and height (ground.js).
+               The shape buttons are built by setupGround(). -->
+          <h3 class="label">Ground</h3>
+          <div id="ground-grid" class="shape-grid"></div>
+          <div class="ground-controls">
+            <button id="ground-flip" class="btn-small" type="button" title="Mirror the ground left to right">Flip ↔</button>
+            <label class="ground-slider">
+              <span class="mono">Size</span>
+              <input type="range" id="ground-size" min="0" max="200" value="100" title="How tall the ground's shape is (same as this layer's slider in 03 Fit)">
+            </label>
+            <label class="ground-slider">
+              <span class="mono">Height</span>
+              <!-- 5 = near the top of the frame, 97 = at the bottom -->
+              <input type="range" id="ground-level" min="5" max="97" value="70" title="How high the ground sits in the frame">
+            </label>
+            <button id="ground-auto" class="btn-small" type="button" title="Let the layer's place in the box set the height again">Auto</button>
+          </div>
+
           <!-- The photos attached to this place in 01 Collect, to look at while building.
                Filled in by renderReferencePhotos() in sketch.js -->
           <h3 class="label">Photos of this place</h3>
           <div id="reference-photos" class="reference-photos"></div>
-
-          <!-- Keyboard shortcuts. "mod-key" says Ctrl, or ⌘ on a Mac (set in setupBuilder()) -->
-          <h3 class="label">Shortcuts</h3>
-          <ul class="shortcut-list">
-            <li><kbd><span class="mod-key">Ctrl</span>+Z</kbd> Undo</li>
-            <li><kbd><span class="mod-key">Ctrl</span>+Shift+Z</kbd> Redo</li>
-            <li><kbd>Shift</kbd>+click Select more</li>
-            <li><kbd>Drag</kbd> on empty space: select with a box</li>
-            <li><kbd><span class="mod-key">Ctrl</span>+A</kbd> Select all</li>
-            <li><kbd><span class="mod-key">Ctrl</span>+C</kbd> / <kbd>X</kbd> / <kbd>V</kbd> Copy / cut / paste (works across layers)</li>
-            <li><kbd><span class="mod-key">Ctrl</span>+D</kbd> Duplicate</li>
-            <li><kbd>Shift+H</kbd> Flip</li>
-            <li><kbd><span class="mod-key">Ctrl</span>+]</kbd> / <kbd>[</kbd> Forward / back</li>
-            <li><kbd>Arrows</kbd> Nudge (Shift = farther)</li>
-            <li><kbd>Shift</kbd> while turning: 15° steps</li>
-            <li><kbd>Delete</kbd> Delete</li>
-            <li><kbd>Esc</kbd> Select nothing</li>
-          </ul>
         </aside>
 
         <!-- RIGHT: the canvas for the current layer -->
@@ -176,7 +176,7 @@
           </div>
 
           <div class="step-footer">
-            <p class="hint">Each layer gets its own hills. Shapes on the ground stay on the hills.</p>
+            <p class="hint">Each layer gets its own ground. Shapes on the ground stay on it when it changes.</p>
             <button id="next-fit" class="btn-primary">Next: fit the style →</button>
           </div>
         </div>
@@ -228,7 +228,7 @@
           <div id="preview-holder" class="preview-holder"></div>
 
           <div class="step-footer">
-            <p class="hint">Changes here show up in 02 Build too: shapes on the ground ride along with the hills.</p>
+            <p class="hint">Changes here show up in 02 Build too, and shapes on the ground ride along. Pick each layer's ground shape (hills, slope, steps...) in 02 Build.</p>
             <button id="next-make" class="btn-primary">Next: make it →</button>
           </div>
         </div>
@@ -318,6 +318,7 @@
        shapes.js (the starter shapes) comes first because sketch.js uses it. -->
   <script src="./shapes.js"></script>
   <script src="./storage.js"></script>
+  <script src="./ground.js"></script>
   <script src="./fit.js"></script>
   <script src="./make.js"></script>
   <script src="./sketch.js"></script>
