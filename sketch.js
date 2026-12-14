@@ -44,31 +44,43 @@ const MAX_PLACES = 5;
 //           (later, in piece 3, the first layer will sit at the BACK of the box)
 //   - id:      a unique number so we can find a layer even if it gets renamed
 //   - name:    the place's name, e.g. "The park"
-//   - meaning: the optional "what it means" note (for the key card)
+//   - meaning: the optional "what it means" note (for the key card; the
+//     scene maker in photoscene.js also reads it for things to put in)
 //   - shapes:  the shapes in this layer's scene (see SCENE BUILDER below)
 //   - photos:  ids of the photos attached to this place, e.g. [1, 3]
+// - background: the board at the very back of the box. Its shapes (sun,
+//           moon, clouds, stars...) are ENGRAVED on it. It's edited in 02 Build
+//           like a layer (its tab is "Background"), but it isn't a place: it has
+//           no ground and no photos, and it's not in the layers list.
+//   - id:     always BACKGROUND_ID, so getLayer() can find it
+//   - shapes: its shapes (they always float: onGround = false)
 // - photos: every photo you've added from your computer (see the PHOTOS section)
 // - seed:   the "recipe number" for the hills. The same seed always makes
 //           the same hills, so the project looks the same every time it opens.
 //           (Piece 3b adds a "Generate more" button that tries new seeds.)
 // - style:  the settings from 03 Fit (see fit.js)
 //   - bumpiness: the "Minimal ↔ Bold" slider, 0 (flat) to 1 (bold). 0.5 = normal
-//   - palette:   which color palette colors the layers ("grays", "sunset"...)
-//   - backColor: a color you picked for the background. Missing = the palette's
+//   - backColor: a color you picked for the background. Missing = off-white
 //   Each layer can also have:
 //   - ground, groundFlip, groundLevel: its ground's shape, mirrored or not,
 //     and height in the frame (set in 02 Build; see ground.js)
 //   - hills: the size of its ground, 0 (flat) to 2. Missing = 1 (02 Build or 03 Fit)
-//   - color: a color you picked for it. Missing = the palette's color
+//   - color: a color you picked for it (03 Fit). Missing = its gray
 //   - engrave: the text engraved on it (set in 04 Make). Missing = no text
+//   - engraveAt: where that text was dragged to in 04 Make, {x: its middle,
+//     y: its baseline} in units. Missing = Kept picks a spot where it shows
 //
 //   (Fit's code is in fit.js, Make's in make.js.)
+// The background's id: not a number, so it can never be the same as a place's id
+const BACKGROUND_ID = "background";
+
 let project = {
   frame: { w: 8, h: 10 },
   friend: "",
   seed: 2024,
-  style: { bumpiness: 0.5, palette: "grays" },
+  style: { bumpiness: 0.5 },
   photos: [],
+  background: { id: BACKGROUND_ID, name: "Background", shapes: [], photos: [] },
   layers: [
     // Two example places (same as the wireframe) so you can see the
     // "add at least 3" rule right away. You can delete them.
@@ -272,12 +284,14 @@ function makePlaceCard(layer, index) {
   // --- "What it means" note (optional) ---
   const noteLabel = makeEl("label", "note-label");
   // (wrapped in one <span> so it stays on one line above the text box)
-  noteLabel.innerHTML = "<span><strong>What it means</strong> · for the key card</span>";
+  noteLabel.innerHTML = "<span><strong>What it means</strong> · for the key card and the scene</span>";
 
   const note = document.createElement("textarea");
   note.className = "place-meaning";
   note.rows = 3;
-  note.placeholder = "Optional. Why does this place matter to you two?";
+  // The scene maker (photoscene.js) reads this note too: things named in it
+  // (a hoop, a bench, a dog...) are put in this place's first scene.
+  note.placeholder = "Why it matters to you two, and what's there: the hoop, the bench under the big tree…";
   note.value = layer.meaning;
   note.addEventListener("input", () => {
     layer.meaning = note.value;
@@ -648,7 +662,7 @@ function showStep(step) {
 //    smaller or bigger (viewScale). This way the numbers we save are real
 //    sizes, ready for the laser file in piece 4.
 //  - Each shape in a layer is saved like this:
-//      { id, type: "tree", x, y, scale, angle, flip, onGround }
+//      { id, type: "tree", x, y, scale, angle, flip, onGround, sitsOn }
 //    x, y     = the shape's PIVOT: the middle of its bottom edge. Moving,
 //               turning, flipping and resizing all happen around this point.
 //    scale    = 1 is normal size, 2 is twice as big
@@ -657,6 +671,8 @@ function showStep(step) {
 //    onGround = true means "stick to the hills": its y is worked out from
 //               the ground line every time, so it always sits on the hills,
 //               even if the hills change later (piece 3's "Regenerate").
+//    sitsOn   = (only if it's stacked) the id of the shape it sits on, like
+//               books on a table. See STACKING below.
 //
 // 2a: layer tabs, add, move, resize, delete, snap to ground, hills, ghosts
 // 2b: undo/redo, select several (Shift+click or a box), turn (rotate),
@@ -678,6 +694,9 @@ const NUDGE = 5;              // arrow keys move shapes 5 units (0.05 in)...
 const BIG_NUDGE = 25;         // ...or 25 units (0.25 in) while holding Shift
 const DUPLICATE_OFFSET = 30;  // a copy lands 30 units (0.3 in) to the right of the original
 const MAX_UNDO = 100;         // how many steps back Undo remembers
+const STACK_REACH = 50;       // dragging a shape within 50 units (0.5 in) of the top of another
+                              // shape stacks it there (see pickSupport)
+const MAX_STACK = 10;         // things can be stacked at most 10 high
 
 // The mouse pointer for turning a shape: a small curved arrow, drawn as an
 // SVG picture right here (white underneath so it shows on black shapes too).
@@ -725,6 +744,9 @@ function setupBuilder() {
   // The Ground controls in the side panel (ground.js)
   setupGround();
 
+  // Scenes made from the places' photos with Claude (generate.js)
+  setupGenerate();
+
   // Buttons under the canvas: each one runs one of the functions below
   onClick("undo-btn", undo);
   onClick("redo-btn", redo);
@@ -752,17 +774,30 @@ function setupBuilder() {
   viewer.addEventListener("click", () => viewer.close());
 }
 
-// Makes the shape buttons (Tree, Bench, Hoop...) in the side panel.
+// Makes the shape buttons (Tree, Bench, Hoop...) in the side panel, in
+// their groups (Nature, Sky... from SHAPE_GROUPS in shapes.js). Each group
+// is a <details> box: click its name to fold it away or open it again.
 // Each button's little picture is drawn from the shape's own points (shapeIconSVG in shapes.js).
 function buildShapeButtons() {
-  const grid = document.getElementById("shape-grid");
-  for (const type of SHAPE_ORDER) {
-    const btn = makeEl("button", "shape-btn");
-    btn.type = "button";
-    btn.innerHTML = shapeIconSVG(type) + "<span>" + SHAPES[type].label + "</span>";
-    btn.title = "Add a " + SHAPES[type].label.toLowerCase();
-    btn.addEventListener("click", () => addShape(type));
-    grid.appendChild(btn);
+  const holder = document.getElementById("shape-groups");
+  for (const group of SHAPE_GROUPS) {
+    const box = makeEl("details", "shape-group");
+    box.open = true;
+    const name = makeEl("summary", "label");
+    name.textContent = group.name;
+    const grid = makeEl("div", "shape-grid");
+    box.append(name, grid);
+    holder.appendChild(box);
+
+    for (const type of group.types) {
+      const btn = makeEl("button", "shape-btn");
+      btn.type = "button";
+      btn.dataset.type = type;                         // (so updatePanelsForLayer can show or hide it)
+      btn.innerHTML = shapeIconSVG(type) + "<span>" + SHAPES[type].label + "</span>";
+      btn.title = "Add a " + SHAPES[type].label.toLowerCase();
+      btn.addEventListener("click", () => addShape(type));
+      grid.appendChild(btn);
+    }
   }
 }
 
@@ -779,10 +814,15 @@ function openBuilder() {
 
   renderLayerTabs();
   updateCanvasTitle();
+  updatePanelsForLayer();
   renderReferencePhotos();
   renderGroundPanel();
   updateBuilderButtons();
   fitCanvas();
+
+  // Places that never had a scene made (and are still empty) get one now,
+  // from their photos and words in 01 Collect (generate.js)
+  autoGenerateScenes();
 }
 
 
@@ -793,12 +833,24 @@ function renderLayerTabs() {
   const tabs = document.getElementById("layer-tabs");
   tabs.innerHTML = "";
 
+  // First: the BACKGROUND (the board at the very back). It isn't a place,
+  // so it can't be dragged: it always stays at the back.
+  const bgTab = makeEl("button", "tab bg-tab");
+  bgTab.type = "button";
+  bgTab.innerHTML = '<span class="mono">BG</span> Background';
+  if (currentLayerId === BACKGROUND_ID) bgTab.classList.add("active");
+  bgTab.title = "The board at the very back: sky shapes, engraved";
+  bgTab.addEventListener("click", () => selectLayer(BACKGROUND_ID));
+  tabs.appendChild(bgTab);
+
   project.layers.forEach((layer, index) => {
     const tab = makeEl("button", "tab");
     tab.type = "button";
     tab.innerHTML = '<span class="mono">L' + (index + 1) + "</span> ";
     tab.appendChild(document.createTextNode(layer.name));   // as text, so any name is safe
     if (layer.id === currentLayerId) tab.classList.add("active");
+    tab.dataset.layerId = layer.id;                       // (so generate.js can find a layer's tab)
+    if (sceneJobs[layer.id] === "working") tab.classList.add("making");   // its scene is being made
     tab.title = "Click to open. Drag left or right to move it back or forward.";
     tab.addEventListener("click", () => {
       // After a drag, the browser still sends a "click" when the button comes
@@ -818,17 +870,45 @@ function selectLayer(id) {
   drag = null;
   renderLayerTabs();
   updateCanvasTitle();
+  updatePanelsForLayer();     // background or place: which panels and shapes show
   renderReferencePhotos();
   renderGroundPanel();        // this layer's ground settings (ground.js)
+  renderScenePanel();         // "Scene from photos" (generate.js)
   updateBuilderButtons();
 }
 
-// The heading above the canvas: "L1 · The park" and "8 × 10 in"
+// The heading above the canvas: "L1 · The park" (or "Background") and "8 × 10 in"
 function updateCanvasTitle() {
   const layer = getLayer(currentLayerId);
   const index = project.layers.indexOf(layer);
-  document.getElementById("canvas-title").textContent = "L" + (index + 1) + " · " + layer.name;
+  document.getElementById("canvas-title").textContent =
+    isBackground(layer) ? "Background · engraved" : "L" + (index + 1) + " · " + layer.name;
   document.getElementById("canvas-size").textContent = project.frame.w + " × " + project.frame.h + " in";
+}
+
+// The background and the places use the side panel differently:
+// - the background has no ground, photos or "Scene from photos"
+//   (those are marked place-only), and has its own note (bg-only)
+// - each shows only the shapes that belong on it (allowedOn in shapes.js):
+//   sky things on the background, everything else on the places
+// - "Snap to ground" doesn't apply on the background (there's no ground)
+function updatePanelsForLayer() {
+  const bg = isBackground(getLayer(currentLayerId));
+  for (const el of document.querySelectorAll(".place-only")) el.hidden = bg;
+  for (const el of document.querySelectorAll(".bg-only")) el.hidden = !bg;
+
+  const layer = getLayer(currentLayerId);
+  for (const btn of document.querySelectorAll("#shape-groups .shape-btn")) {
+    btn.hidden = !allowedOn(layer, btn.dataset.type);
+  }
+  // A group with no buttons left showing (like Sky, on a place) hides too
+  for (const group of document.querySelectorAll("#shape-groups .shape-group")) {
+    group.hidden = !group.querySelector(".shape-btn:not([hidden])");
+  }
+
+  document.getElementById("snap-ground").disabled = bg;
+  document.getElementById("snap-label").classList.toggle("off", bg);
+  document.getElementById("snap-label").title = bg ? "The background has no ground: its shapes go anywhere" : "";
 }
 
 
@@ -942,23 +1022,138 @@ function shapeReach(s, scaleToUse = s.scale) {
 }
 
 // The y of a shape's pivot.
+// - Shapes STACKED on another shape (books on a table): s.sitsOn is that
+//   shape's id. Find the top of that shape under this one, and put this
+//   shape's lowest point there, sunk in by OVERLAP, so the two are joined
+//   when they're cut (like shapes on the ground).
 // - Shapes on the ground: find the LOWEST point of the ground under the
 //   shape's whole width, and put the shape's lowest point there (sunk in
 //   by OVERLAP). Using the lowest ground means no corner of the shape floats
 //   above a dip in the hills: its whole bottom is buried a little.
 // - Shapes NOT on the ground: just use the y we saved.
-function shapePivotY(layer, s) {
-  if (!s.onGround) return s.y;
-
+// (depth counts how many stacks deep we are: a cup on books on a table is 2.
+//  It's a safety stop, so a mistake can never make it go round in circles.)
+function shapePivotY(layer, s, depth = 0) {
   const r = shapeReach(s);
   const left  = s.x + r.minX;
   const right = s.x + r.maxX;
 
+  const support = shapeSupport(layer, s);
+  if (support && depth < MAX_STACK) {
+    const top = surfaceTop(layer, support, left, right, depth + 1);
+    if (top !== null) return top - r.maxY + OVERLAP;
+    // (if it's slid off the side of its support, it falls to the ground below)
+  }
+
+  if (!s.onGround) return s.y;
+  return groundUnder(layer, left, right) - r.maxY + OVERLAP;
+}
+
+// The lowest point of the ground between left and right
+function groundUnder(layer, left, right) {
   let lowest = groundY(layer, right);
   for (let x = left; x < right; x += 5) {              // check every 5 units across
     lowest = Math.max(lowest, groundY(layer, x));      // bigger y = lower on the screen
   }
-  return lowest - r.maxY + OVERLAP;
+  return lowest;
+}
+
+
+// ---------------------------------------------------------------------
+// STACKING (books on a table, a cat on a couch...)
+// ---------------------------------------------------------------------
+// A stacked shape remembers what it sits on: s.sitsOn = the other shape's
+// id. It also keeps onGround = true, so if what it sits on is deleted,
+// it simply falls to the ground.
+
+// The shape s sits on, or null (also null if that shape is gone)
+function shapeSupport(layer, s) {
+  if (s.sitsOn === undefined) return null;
+  return layer.shapes.find(o => o.id === s.sitsOn && o !== s) || null;
+}
+
+// A shape's polygons where they really are on the canvas (in units)
+function placedShape(layer, s, depth = 0) {
+  const pivotY = shapePivotY(layer, s, depth);
+  return SHAPES[s.type].polys.map(poly => poly.map(([x, y]) => {
+    const [px, py] = placePoint(s, x, y);
+    return [s.x + px, pivotY + py];
+  }));
+}
+
+// The top of shape o between left and right: its highest point there
+// (smallest y), or null if o isn't under there at all.
+// How: every 4 units across, look at every edge of o's polygons that
+// crosses that spot, and work out how high the edge is there.
+function surfaceTop(layer, o, left, right, depth = 0) {
+  const polys = placedShape(layer, o, depth);
+  let top = null;
+  for (let x = left; x <= right + 0.01; x += Math.min(4, Math.max(right - left, 0.5))) {
+    for (const poly of polys) {
+      for (let i = 0; i < poly.length; i++) {
+        const [x1, y1] = poly[i];
+        const [x2, y2] = poly[(i + 1) % poly.length];    // the next corner (the last one joins the first)
+        if (x < Math.min(x1, x2) || x > Math.max(x1, x2)) continue;   // this edge isn't above/below x
+        // how high the edge is at x (a straight line between its two ends)
+        const y = x1 === x2 ? Math.min(y1, y2) : y1 + (y2 - y1) * (x - x1) / (x2 - x1);
+        if (top === null || y < top) top = y;
+      }
+    }
+  }
+  return top;
+}
+
+// Every shape stacked on any of these shapes, and on those, and so on
+// (the books on the table, and the cup on the books)
+function shapesStackedOn(layer, shapes) {
+  const ids = shapes.map(s => s.id);
+  const found = [];
+  let added = true;
+  while (added) {                                      // keep going until nothing new turns up
+    added = false;
+    for (const o of layer.shapes) {
+      if (ids.includes(o.id)) continue;
+      if (o.sitsOn !== undefined && ids.includes(o.sitsOn)) {
+        ids.push(o.id);
+        found.push(o);
+        added = true;
+      }
+    }
+  }
+  return found;
+}
+
+// Does s sit on one of these shapes, directly or further down its stack?
+// (the cup on the books on the table rests on the table)
+function restsOn(layer, s, shapes) {
+  let support = shapeSupport(layer, s);
+  for (let i = 0; support && i < MAX_STACK; i++) {
+    if (shapes.includes(support)) return true;
+    support = shapeSupport(layer, support);
+  }
+  return false;
+}
+
+// While a shape is dragged with "Snap to ground" on: what should it sit on?
+// It lands on whichever surface its bottom is closest to: the ground, or
+// the top of another shape. Another shape only counts if the mouse brings
+// the shape within STACK_REACH of its top.
+// wantPivotY = where the mouse is holding the shape's pivot.
+// moving = ids of every shape being dragged (it can't sit on those).
+// Gives back the other shape's id, or undefined (= the ground).
+function pickSupport(layer, s, wantPivotY, moving) {
+  const r = shapeReach(s);
+  const left = s.x + r.minX, right = s.x + r.maxX;
+  const wantBottom = wantPivotY + r.maxY;              // where its lowest point would be
+  let bestId, bestGap = Math.min(STACK_REACH, Math.abs(wantBottom - groundUnder(layer, left, right)));
+  for (const o of layer.shapes) {
+    if (moving.includes(o.id)) continue;
+    const top = surfaceTop(layer, o, left, right);
+    if (top === null) continue;
+    const gap = Math.abs(wantBottom - top);
+    if (gap < bestGap) { bestId = o.id; bestGap = gap; }
+  }
+  return bestId;
 }
 
 // The box around a shape on the canvas (in units): left, right, top, bottom.
@@ -1000,10 +1195,13 @@ function draw() {
   const showOthers = document.getElementById("show-others").checked;
   const ghost = Number(document.getElementById("ghost-amount").value);    // 0..60 (%)
   const ghostColor = color(0, (ghost / 100) * 255);                      // black, see-through
+  // here = this layer's place in the box (the background is -1: behind L1)
   const here = project.layers.indexOf(layer);
 
-  // 1. Ghosts of the layers BEHIND this one (lower L numbers), drawn first
-  if (showOthers) {
+  // 1. Ghosts of what's BEHIND this one, drawn first: the background, then
+  //    the layers with lower L numbers
+  if (showOthers && !isBackground(layer)) {
+    drawLayer(project.background, ghostColor, false);
     for (let i = 0; i < here; i++) drawLayer(project.layers[i], ghostColor, false);
   }
 
@@ -1041,6 +1239,9 @@ function drawLayer(layer, fillColor, outlines) {
   for (const s of layer.shapes) {
     drawShape(layer, s, fillColor, outlines);
   }
+
+  // The background has no ground: just its shapes
+  if (isBackground(layer)) return;
 
   // The ground goes on top of the shapes' bottoms. The part of each shape
   // that's sunk into the ground gets covered, so outlines stop at the surface.
@@ -1259,11 +1460,17 @@ function canvasPressed(event) {
 
     // Start moving every selected shape. Each one remembers where it was grabbed,
     // so it doesn't jump to the mouse.
-    const grabs = getSelectedShapes().map(s => {
+    // Shapes stacked on them come along as "followers" (the books on a moving
+    // table): they only slide left/right and stay sitting where they are.
+    const selected = getSelectedShapes();
+    const followers = shapesStackedOn(layer, selected)
+      .concat(selected.filter(s => restsOn(layer, s, selected)));   // (a selected book on a selected table just follows too)
+    const leaders = selected.filter(s => !followers.includes(s));
+    const grabs = leaders.concat(followers).map(s => {
       s.y = shapePivotY(layer, s);                     // save its height now, in case it leaves the ground
-      return { shape: s, dx: p.x - s.x, dy: p.y - s.y };
+      return { shape: s, dx: p.x - s.x, dy: p.y - s.y, follower: followers.includes(s) };
     });
-    drag = { mode: "move", grabs: grabs, before: takeSnapshot() };
+    drag = { mode: "move", grabs: grabs, moving: grabs.map(g => g.shape.id), before: takeSnapshot() };
   } else {
     // 4. On empty space: start a selection box.
     //    Without Shift, let go of everything first. With Shift, keep it and add to it.
@@ -1280,14 +1487,21 @@ function mouseDragged() {
   const p = mouseInUnits();
 
   if (drag.mode === "move") {
-    const snap = document.getElementById("snap-ground").checked;
+    // (On the background there's no ground to snap to: its shapes always go where you drag them)
+    const snap = document.getElementById("snap-ground").checked && !isBackground(layer);
     for (const g of drag.grabs) {
       // Left/right always follows the mouse (but stays inside the frame)
       g.shape.x = constrain(p.x - g.dx, 0, frameW());
+      if (g.follower) continue;                        // stacked on a moving shape: it just rides along
       if (snap) {
-        g.shape.onGround = true;                       // up/down comes from the hills
+        g.shape.onGround = true;                       // up/down comes from the hills...
+        // ...or from the top of another shape, if the mouse brings it close (stacking)
+        const support = pickSupport(layer, g.shape, p.y - g.dy, drag.moving);
+        if (support !== undefined) g.shape.sitsOn = support;
+        else delete g.shape.sitsOn;
       } else {
         g.shape.onGround = false;                      // up/down follows the mouse
+        delete g.shape.sitsOn;
         g.shape.y = constrain(p.y - g.dy, 0, frameH());
       }
     }
@@ -1390,6 +1604,7 @@ function onKeyDown(e) {
 function takeSnapshot() {
   const scenes = {};
   for (const layer of project.layers) scenes[layer.id] = layer.shapes;
+  scenes[BACKGROUND_ID] = project.background.shapes;   // the background's shapes too
   return {
     layerId: currentLayerId,
     scenes: JSON.stringify(scenes),
@@ -1435,7 +1650,7 @@ function redo() {
 // Puts a snapshot back
 function restoreSnapshot(snapshot) {
   const scenes = JSON.parse(snapshot.scenes);
-  for (const layer of project.layers) {
+  for (const layer of project.layers.concat(project.background)) {
     if (scenes[layer.id]) layer.shapes = scenes[layer.id];
   }
 
@@ -1482,7 +1697,7 @@ function restoreSnapshot(snapshot) {
 // Moving a layer changes where it sits, so it also changes:
 // - its hills (back layers sit higher with taller hills; see groundY()),
 //   and shapes on the ground ride along
-// - its palette color in 03 Fit (back = light, front = dark), unless you picked its own
+// - its gray in 03 Fit (back = light, front = dark), unless you picked its own color
 // - its L number everywhere. Its id never changes, so its scene, photos
 //   and notes all go with it.
 // Undo (Ctrl+Z) can undo a move, because snapshots remember the order.
@@ -1500,7 +1715,7 @@ let orderDrag = null;         // the tab or row being dragged right now (null = 
 // After a drag, the dragged layer opens, like a browser tab does.
 const TAB_LIST = {
   holder: "layer-tabs",
-  items: "#layer-tabs .tab",
+  items: "#layer-tabs .tab:not(.bg-tab)",            // (the Background tab can't be dragged)
   axis: "x",
   done: (layerId) => {
     if (layerId !== currentLayerId) selectLayer(layerId);
@@ -1650,21 +1865,22 @@ function endOrderDrag(item) {
 // Adds a shape to the current layer, near the middle, and selects it.
 function addShape(type) {
   const layer = getLayer(currentLayerId);
-  if (!layer) return;
+  if (!layer || !allowedOn(layer, type)) return;   // (sky things only on the background, see shapes.js)
   saveForUndo();
 
-  // Spread new shapes out a little so they don't land exactly on top of each other
+  // Spread new shapes out a little so they don't land exactly on top of each other.
+  // On the background they float up in the sky (there's no ground).
   const x = frameW() / 2 + ((layer.shapes.length % 5) - 2) * 40;
 
   layer.shapes.push({
     id: nextShapeId,
     type: type,
     x: x,
-    y: groundY(layer, x),                              // used only if it's not on the ground
+    y: isBackground(layer) ? frameH() * 0.3 : groundY(layer, x),   // used only if it's not on the ground
     scale: 1,
     angle: 0,
     flip: false,
-    onGround: document.getElementById("snap-ground").checked
+    onGround: document.getElementById("snap-ground").checked && !isBackground(layer)
   });
   selectedIds = [nextShapeId];
   nextShapeId++;
@@ -1677,8 +1893,25 @@ function deleteSelected() {
   if (!layer || selectedIds.length === 0) return;
   saveForUndo();
   layer.shapes = layer.shapes.filter(s => !selectedIds.includes(s.id));
+  // Anything that was stacked on a deleted shape falls to the ground
+  for (const s of layer.shapes) {
+    if (s.sitsOn !== undefined && !shapeSupport(layer, s)) delete s.sitsOn;
+  }
   selectedIds = [];
   updateBuilderButtons();
+}
+
+// After copying shapes (duplicate or paste): a copy that sat on a shape that
+// was copied TOO now sits on that shape's copy (copy a table with its books,
+// and the copied books sit on the copied table).
+// newIdFor = { old id: new id }. A copy whose support isn't on this layer
+// (pasted onto another layer) stands on the ground instead.
+function restackCopies(layer, copies, newIdFor) {
+  for (const copy of copies) {
+    if (copy.sitsOn === undefined) continue;
+    if (newIdFor[copy.sitsOn] !== undefined) copy.sitsOn = newIdFor[copy.sitsOn];
+    else if (!shapeSupport(layer, copy)) delete copy.sitsOn;
+  }
 }
 
 // Mirrors the selected shapes, so they face the other way.
@@ -1701,15 +1934,18 @@ function duplicateSelected() {
   if (shapes.length === 0) return;
   saveForUndo();
 
-  const copyIds = [];
+  const copies = [];
+  const newIdFor = {};
   for (const s of shapes) {
     // { ...s } copies every property of s; then we change the id and x
     const copy = { ...s, id: nextShapeId, x: constrain(s.x + DUPLICATE_OFFSET, 0, frameW()) };
     nextShapeId++;
     layer.shapes.push(copy);
-    copyIds.push(copy.id);
+    copies.push(copy);
+    newIdFor[s.id] = copy.id;
   }
-  selectedIds = copyIds;
+  restackCopies(layer, copies, newIdFor);
+  selectedIds = copies.map(c => c.id);
   updateBuilderButtons();
 }
 
@@ -1737,20 +1973,32 @@ function cutSelected() {
 
 // Ctrl+V: add the copied shapes to the CURRENT layer.
 // Each paste moves 30 units further right, so pastes don't hide on top of each other.
+// Only shapes that belong on this layer are pasted (no sky things on a place,
+// see allowedOn in shapes.js).
 function pasteShapes() {
   const layer = getLayer(currentLayerId);
-  if (!layer || clipboard.length === 0) return;
+  if (!layer) return;
+  const toPaste = clipboard.filter(s => allowedOn(layer, s.type));
+  if (toPaste.length === 0) return;
   saveForUndo();
   pasteCount++;
 
-  const newIds = [];
-  for (const s of clipboard) {
+  const copies = [];
+  const newIdFor = {};
+  for (const s of toPaste) {
     const copy = { ...s, id: nextShapeId, x: constrain(s.x + DUPLICATE_OFFSET * pasteCount, 0, frameW()) };
+    // On the background, nothing stands on the ground or on other shapes
+    if (isBackground(layer)) {
+      copy.onGround = false;
+      delete copy.sitsOn;
+    }
     nextShapeId++;
     layer.shapes.push(copy);
-    newIds.push(copy.id);
+    copies.push(copy);
+    newIdFor[s.id] = copy.id;
   }
-  selectedIds = newIds;     // the pasted shapes become the selection
+  restackCopies(layer, copies, newIdFor);
+  selectedIds = copies.map(c => c.id);   // the pasted shapes become the selection
   updateBuilderButtons();
 }
 
@@ -1794,11 +2042,13 @@ function nudge(dx, dy, big) {
   lastNudgeTime = millis();
 
   const step = big ? BIG_NUDGE : NUDGE;
-  for (const s of shapes) {
+  const followers = shapesStackedOn(layer, shapes);    // stacked shapes ride along left/right
+  for (const s of shapes.concat(followers)) {
     s.x = constrain(s.x + dx * step, 0, frameW());
-    if (dy !== 0) {
+    if (dy !== 0 && !followers.includes(s)) {
       s.y = constrain(shapePivotY(layer, s) + dy * step, 0, frameH());
       s.onGround = false;
+      delete s.sitsOn;                                 // moving up or down takes it off its stack too
     }
   }
 }
@@ -1830,9 +2080,16 @@ function updateBuilderButtons() {
 // ---------------------------------------------------------------------
 // SCENE BUILDER: finding things
 // ---------------------------------------------------------------------
-// Find a layer by its id
+// Find a layer by its id. BACKGROUND_ID finds the background (it's edited
+// like a layer in 02 Build, but it isn't in project.layers).
 function getLayer(id) {
+  if (id === BACKGROUND_ID) return project.background;
   return project.layers.find(l => l.id === id);
+}
+
+// Is this the background (not a place)?
+function isBackground(layer) {
+  return layer === project.background;
 }
 
 // All the selected shapes (in the current layer), in drawing order

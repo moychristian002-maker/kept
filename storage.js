@@ -168,6 +168,10 @@ function loadIntoApp(saved, files) {
   // Put the saved project in place of the current one
   project = { ...saved.project, photos: photos };
 
+  // Older save files have no background: give them an empty one
+  project.background = { id: BACKGROUND_ID, name: "Background", photos: [], ...(project.background || {}) };
+  project.background.shapes = project.background.shapes || [];
+
   // Take any missing photos off the places too
   const photoIds = photos.map(p => p.id);
   for (const layer of project.layers) {
@@ -179,7 +183,7 @@ function loadIntoApp(saved, files) {
   const biggest = (ids) => Math.max(0, ...ids);
   nextId      = saved.nextId      || biggest(project.layers.map(l => l.id)) + 1;
   nextPhotoId = saved.nextPhotoId || biggest(photos.map(p => p.id)) + 1;
-  nextShapeId = saved.nextShapeId || biggest(project.layers.flatMap(l => l.shapes.map(s => s.id))) + 1;
+  nextShapeId = saved.nextShapeId || biggest(project.layers.concat(project.background).flatMap(l => l.shapes.map(s => s.id))) + 1;
 
   // Same hills as before
   noiseSeed(project.seed);

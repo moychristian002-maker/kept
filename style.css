@@ -400,6 +400,13 @@ h2 {
 
 /* The grid of shape buttons, 3 across */
 .shape-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+/* The groups of shape buttons (Nature, Sky...). Each is a <details>: its
+   name folds it away or opens it. The triangle shows which way it is. */
+.shape-group { margin-bottom: 10px; }
+.shape-group summary { cursor: pointer; list-style: none; padding: 6px 0; user-select: none; }
+.shape-group summary::-webkit-details-marker { display: none; }
+.shape-group summary::before { content: "\25B8"; display: inline-block; width: 1.2em; }   /* ▸ (closed) */
+.shape-group[open] summary::before { content: "\25BE"; }                                  /* ▾ (open) */
 .shape-btn {
   display: flex;
   flex-direction: column;
@@ -453,6 +460,62 @@ h2 {
   user-select: none;                          /* dragging shapes won't highlight page text */
 }
 .canvas-holder canvas { display: block; margin: 0 auto; }
+
+/* SCENE FROM PHOTOS (generate.js) */
+/* The box at the top of the Build side panel */
+.ai-box { border: 1px solid var(--ink); padding: 14px; margin-bottom: 26px; }
+.tool-panel .ai-box h3.label { margin: 0 0 8px; }
+.tool-panel .ai-box .hint { margin: 0 0 12px; font-size: 13px; }
+.ai-buttons { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ai-buttons .btn-small { font-size: 13px; padding: 6px 12px; }
+/* A button that looks like a small underlined link */
+.link-btn {
+  font: inherit;
+  font-size: 13px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.link-btn:hover { color: var(--ink); }
+/* The cover over the canvas while a scene is being made */
+.canvas-wrap { position: relative; }
+.ai-cover {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(243, 243, 241, 0.85);   /* the gray panel color, a little see-through */
+}
+.ai-cover[hidden] { display: none; }
+.ai-cover p { margin: 0; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+/* A dot that slowly pulses, to show it's still working */
+.ai-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ink); animation: ai-pulse 1s ease-in-out infinite alternate; }
+@keyframes ai-pulse { from { opacity: 0.2; } to { opacity: 1; } }
+/* Tabs of layers whose scene is being made get the same pulsing dot */
+.tab.making::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: middle;
+  animation: ai-pulse 1s ease-in-out infinite alternate;
+}
+/* The API key window */
+.key-dialog { border: 1px solid var(--ink); padding: 28px; max-width: 480px; }
+.key-dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+.key-dialog h2 { margin: 0 0 10px; }
+.key-dialog p { font-size: 14px; }
+.key-label { display: block; margin-top: 14px; font-size: 13px; font-weight: 600; }
+.key-label .mono { font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 6px; }
+.key-label .text-input { margin-top: 6px; font-weight: 400; font-family: var(--font-mono); font-size: 13px; }
+.key-buttons { display: flex; align-items: center; gap: 14px; margin-top: 18px; flex-wrap: wrap; }
 
 /* Checkboxes, slider and Delete button under the canvas */
 .canvas-controls {
@@ -536,24 +599,6 @@ h2 {
   color: var(--muted);
 }
 
-/* Palette buttons: a strip of 5 color chips and the palette's name */
-.palette-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.palette-btn {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px;
-  border: 1px solid var(--line);
-  background: var(--paper);
-  font: inherit;
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-}
-.palette-btn:hover { border-color: var(--ink); }
-.palette-btn.active { border: 2px solid var(--ink); padding: 7px; font-weight: 600; }
-.palette-strip { display: flex; height: 18px; }
-.palette-strip span { flex: 1; }
 .small-hint { font-size: 12.5px; margin-top: 8px; }
 
 /* One row per layer: name, then its color and hills slider */
@@ -669,9 +714,11 @@ h2 {
   background: var(--paper);
 }
 /* ON SCREEN ONLY: a light fill shows which side is the piece (holes stay white),
-   and the cut line is drawn 1.5 screen pixels wide so it's easy to see.
-   (The downloaded file keeps fill="none" and a 0.01 in line.) */
+   and the cut and engrave lines are drawn 1.5 screen pixels wide so they're
+   easy to see. (The downloaded file keeps fill="none" and 0.001 in lines,
+   which would be too thin to see here.) */
 .make-preview #cut path { fill: var(--soft); vector-effect: non-scaling-stroke; stroke-width: 1.5px; }
+.make-preview #engrave > * { vector-effect: non-scaling-stroke; stroke-width: 1.5px; }
 .make-preview .window-guide { vector-effect: non-scaling-stroke; stroke-width: 1px; }
 .make-note { font-size: 13px; margin-top: 10px; }
 
@@ -693,10 +740,36 @@ h2 {
 .legend li { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid #eee; }
 .legend strong { color: var(--ink); }
 .swatch-line { flex: none; width: 28px; height: 2px; margin-top: 8px; background: #FF0000; }
+.swatch-line.blue { background: #0000FF; }
 .swatch-fill { flex: none; width: 28px; height: 16px; }
-.swatch-fill.blue  { background: #0000FF; }
 .swatch-fill.black { background: #000000; }
 .wide-btn { width: 100%; margin-top: 24px; }
+
+/* Laser cut / Print a template: only one of the two shows. ("display: grid"
+   above would otherwise win over the hidden attribute, and show both.) */
+.make[hidden] { display: none; }
+
+/* PRINT A TEMPLATE (template.js) */
+.print-intro { font-size: 13px; margin: 0 0 22px; }
+#make-print aside .label { margin-top: 22px; }
+#make-print aside .print-intro + .label { margin-top: 0; }
+.paper-buttons { width: max-content; }
+.paper-buttons .view-btn { padding: 7px 14px; }
+#paper-note { margin-top: 8px; }
+.print-size { margin: 0; font-size: 14px; display: flex; align-items: baseline; gap: 10px; }
+.print-size .mono { font-size: 12px; color: var(--muted); }
+/* "Pieces to print": one row per piece, with a line between them */
+.print-pieces { display: flex; flex-direction: column; }
+.print-piece { padding: 7px 0; border-bottom: 1px solid #eee; font-weight: 600; }
+.print-piece .mono { font-size: 12px; font-weight: 400; color: var(--muted); }
+#make-print .check-label + .check-label { margin-top: 8px; }
+/* The page: a sheet of paper with a soft shadow, on the gray panel */
+.print-preview svg.paper { max-height: 72vh; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.15); }
+/* "Before you cut": number, then the step */
+.print-steps { list-style: none; margin: 0; padding: 0; font-size: 13px; color: #333; }
+.print-steps li { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid #eee; }
+.print-steps .mono { flex: none; font-size: 11px; color: var(--muted); padding-top: 2px; }
+.print-now { margin-top: 10px; padding: 10px 14px; }
 
 /* Placeholder text for steps that aren't built yet */
 .placeholder { color: var(--muted); padding: 40px; border: 1px dashed var(--line); background: var(--soft); }
@@ -712,3 +785,17 @@ h2 {
   font-size: 12px;
   overflow-x: auto;
 }
+
+/* THE BACKGROUND TAB in 02 Build (sketch.js): parts of the side panel only
+   for places ("place-only") or only for the background ("bg-only").
+   hidden must win over any display set above. */
+.place-only[hidden], .bg-only[hidden] { display: none !important; }
+.background-note { border: 1px solid var(--ink); padding: 14px; margin-bottom: 26px; }
+.tool-panel .background-note h3.label { margin: 0 0 8px; }
+.tool-panel .background-note .hint { margin: 0; font-size: 13px; }
+/* The background's tab, before L1. It can't be dragged (it's always at the back). */
+.tab.bg-tab { cursor: pointer; }
+/* "Snap to ground" doesn't apply on the background (there's no ground) */
+#snap-label.off { opacity: 0.4; }
+/* A shape button that doesn't belong on this layer (sky things on a place) */
+.shape-btn[hidden], .shape-group[hidden] { display: none; }

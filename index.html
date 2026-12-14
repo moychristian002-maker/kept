@@ -19,11 +19,13 @@
   <!-- p5.js 1.x from a CDN (draws the scene canvas in step 02 Build) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
 
-  <!-- Two small libraries for step 04 Make (see make.js):
+  <!-- Three small libraries for step 04 Make (see make.js and template.js):
        polygon-clipping merges each layer's shapes into one outline for the laser,
-       JSZip packs all the SVG files into one ZIP download -->
+       JSZip packs all the SVG files into one ZIP download,
+       jsPDF makes the print template PDF -->
   <script src="https://cdn.jsdelivr.net/npm/polygon-clipping@0.15.7/dist/polygon-clipping.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 </head>
 <body>
 
@@ -114,12 +116,33 @@
       <div class="builder">
         <!-- LEFT: the starter shapes. The buttons are built by buildShapeButtons() -->
         <aside class="tool-panel">
+          <!-- Only on the BACKGROUND tab. (The parts marked "place-only" hide
+               there; updatePanelsForLayer() in sketch.js switches them.) -->
+          <div class="background-note bg-only" hidden>
+            <h3 class="label">Background</h3>
+            <p class="hint">The board at the very back of the box. Its shapes (sun, moon, clouds, stars...) get their outlines <strong>etched</strong> on it in 04 Make. They can go anywhere: nothing here falls out when it's cut.</p>
+          </div>
+
+          <!-- Scene from photos: a first scene from the place's photos and
+               words (generate.js). The text is set by renderScenePanel(). -->
+          <div class="ai-box place-only">
+            <h3 class="label">Scene from photos</h3>
+            <p id="ai-status" class="hint"></p>
+            <div class="ai-buttons">
+              <button id="ai-regenerate" class="btn-small" type="button" title="Make a new scene for this layer from its photos and words">Regenerate this layer</button>
+              <button id="ai-key-btn" class="link-btn" type="button">Use Claude (API key)</button>
+            </div>
+          </div>
+
           <h2>Starter shapes</h2>
-          <p class="hint">Click one to add it. Drag to move, drag a corner square to resize, or grab just outside a corner to turn it.</p>
-          <div id="shape-grid" class="shape-grid"></div>
+          <p class="hint">Click one to add it. Drag to move, drag a corner square to resize, or grab just outside a corner to turn it. Drag a shape onto the top of another to stack it (books on a table); it moves with it. Click a group's name to fold it away.</p>
+          <!-- The shape buttons, in groups (made by buildShapeButtons in sketch.js) -->
+          <div id="shape-groups"></div>
 
           <!-- This layer's ground: its shape, size and height (ground.js).
                The shape buttons are built by setupGround(). -->
+          <!-- Ground and photos: only for places (hidden on the background) -->
+          <div class="place-only">
           <h3 class="label">Ground</h3>
           <div id="ground-grid" class="shape-grid"></div>
           <div class="ground-controls">
@@ -140,6 +163,7 @@
                Filled in by renderReferencePhotos() in sketch.js -->
           <h3 class="label">Photos of this place</h3>
           <div id="reference-photos" class="reference-photos"></div>
+          </div>
         </aside>
 
         <!-- RIGHT: the canvas for the current layer -->
@@ -150,11 +174,17 @@
           </div>
 
           <!-- p5 puts its canvas in here (see setupBuilder() in sketch.js) -->
-          <div id="canvas-holder" class="canvas-holder"></div>
+          <div class="canvas-wrap">
+            <div id="canvas-holder" class="canvas-holder"></div>
+            <!-- Covers the canvas while this layer's scene is being made (generate.js) -->
+            <div id="ai-cover" class="ai-cover" hidden>
+              <p><span class="ai-dot"></span> <span id="ai-cover-text">Making this scene from its photos…</span></p>
+            </div>
+          </div>
 
           <!-- Controls under the canvas, row 1: how the canvas behaves -->
           <div class="canvas-controls">
-            <label><input type="checkbox" id="snap-ground" checked> Snap to ground</label>
+            <label id="snap-label"><input type="checkbox" id="snap-ground" checked> Snap to ground</label>
             <label><input type="checkbox" id="show-others" checked> Show other layers</label>
             <label class="ghost-label">Ghost
               <!-- How see-through the other layers are: 0 = invisible, 60 = quite dark -->
@@ -199,11 +229,6 @@
             <span>More hills</span>
           </div>
 
-          <!-- Palette buttons, built by renderPalettes() in fit.js -->
-          <p class="label">Colors</p>
-          <div id="palette-list" class="palette-list"></div>
-          <p class="hint small-hint">Colors are only for this preview. The laser files stay red / blue / black.</p>
-
           <!-- One row per layer (color + its own hills), built by renderFitLayers() -->
           <div class="label-row">
             <p class="label">Layers · back to front</p>
@@ -235,23 +260,25 @@
       </div>
     </section>
 
-    <!-- ===== STEP 04: MAKE (piece 4) — the laser-cut files. See make.js ===== -->
+    <!-- ===== STEP 04: MAKE (piece 4) — the laser-cut files (make.js),
+         or a template to print (template.js) ===== -->
     <section id="step-make" class="step" hidden>
       <div class="page-head">
         <h1>Make it</h1>
-        <!-- Laser cut / Print a template. Print comes in piece 4c. -->
+        <!-- Laser cut / Print a template (setMakeOutput in template.js) -->
         <div class="view-buttons">
-          <button class="view-btn active" type="button">Laser cut</button>
-          <button class="view-btn" type="button" disabled title="Coming in piece 4c">Print a template</button>
+          <button class="view-btn output-btn active" type="button" data-output="laser">Laser cut</button>
+          <button class="view-btn output-btn" type="button" data-output="print">Print a template</button>
         </div>
       </div>
 
-      <div class="make">
+      <!-- ===== LASER CUT ===== -->
+      <div id="make-laser" class="make">
         <!-- LEFT: every piece, back to front. Built by renderMake() in make.js -->
         <aside>
           <p class="label">Pieces · back to front</p>
           <div id="make-pieces" class="make-pieces"></div>
-          <label class="check-label"><input type="checkbox" id="include-front" checked> Include a frame front</label>
+          <label class="check-label"><input type="checkbox" id="include-front" checked> Include the frame (front + 4 walls that fit together)</label>
         </aside>
 
         <!-- MIDDLE: the selected piece's file, shown on the page -->
@@ -290,18 +317,67 @@
           <div id="engrave-box">
             <p class="label">Engraved text</p>
             <input type="text" id="engrave-text" class="text-input" maxlength="40" placeholder="(no text)">
-            <p class="hint small-hint">Optional. Engraved in blue on this layer. Leave it empty for no text.</p>
+            <p class="hint small-hint">Optional. The letters' outlines are etched in blue on this layer. Leave it empty for no text. Drag the text in the preview to move it.</p>
+            <button id="engrave-reset" class="link-btn" type="button" hidden>Put it back in the automatic spot</button>
           </div>
 
           <p class="label">What the colors mean</p>
           <ul class="legend">
             <li><span class="swatch-line"></span><div><strong>Red line · vector cut</strong><br>Cuts all the way through. This is the piece's outline.</div></li>
-            <li><span class="swatch-fill blue"></span><div><strong>Blue fill · engrave</strong><br>Marks the surface without cutting, like text you add.</div></li>
+            <li><span class="swatch-line blue"></span><div><strong>Blue line · engrave</strong><br>Etches the outline on the surface without cutting: the sky shapes and text you add.</div></li>
             <li><span class="swatch-fill black"></span><div><strong>Black fill · raster</strong><br>Burns a filled area, like shading. (Not used yet.)</div></li>
           </ul>
 
           <button id="download-zip" class="btn-primary wide-btn" type="button">Download SVGs</button>
           <p class="hint small-hint">One ZIP file, with one SVG per piece at real size.</p>
+        </aside>
+      </div>
+
+      <!-- ===== PRINT A TEMPLATE (template.js) ===== -->
+      <div id="make-print" class="make" hidden>
+        <!-- LEFT: the print settings -->
+        <aside>
+          <p class="hint print-intro">No laser? Print each piece at full size, then trace or cut it by hand from felt, foam board, fabric, cardboard, whatever you like.</p>
+
+          <p class="label">Paper size</p>
+          <!-- One button per paper size, built by setupTemplate() -->
+          <div id="paper-buttons" class="view-buttons paper-buttons"></div>
+          <p id="paper-note" class="hint small-hint"></p>
+
+          <p class="label">Printing size</p>
+          <p class="print-size"><strong>Actual size · 100%</strong> <span id="print-size" class="mono">8 × 10 in</span></p>
+
+          <p class="label">Pieces to print</p>
+          <!-- One checkbox per piece, built by renderTemplate() -->
+          <div id="print-pieces" class="print-pieces"></div>
+
+          <p class="label">On each page</p>
+          <label class="check-label"><input type="checkbox" id="print-marks" checked> Corner marks, to line up the layers</label>
+          <label class="check-label"><input type="checkbox" id="print-mirror"> Mirror, for tracing on the back</label>
+        </aside>
+
+        <!-- MIDDLE: one page of the PDF -->
+        <div class="make-middle">
+          <div class="canvas-head">
+            <h2 id="print-title">Page 1</h2>
+            <div class="head-right">
+              <button id="print-prev" class="btn-small" type="button" title="The page before">‹ Back</button>
+              <button id="print-next" class="btn-small" type="button" title="The next page">Next ›</button>
+            </div>
+          </div>
+          <div id="print-preview" class="make-preview print-preview"></div>
+          <p id="print-note" class="hint make-note"></p>
+        </div>
+
+        <!-- RIGHT: how to print, and the buttons -->
+        <aside class="make-side">
+          <p class="label">Before you cut</p>
+          <!-- The steps, filled in by setupTemplate() (the same steps are on page 1 of the PDF) -->
+          <ol id="print-steps" class="print-steps"></ol>
+
+          <button id="download-pdf" class="btn-primary wide-btn" type="button">Download PDF</button>
+          <button id="print-now" class="btn-small wide-btn print-now" type="button">Print now</button>
+          <p class="hint small-hint">Print now opens the PDF with the print window. Choose "Actual size" there.</p>
         </aside>
       </div>
     </section>
@@ -314,6 +390,25 @@
     <p id="photo-viewer-name" class="mono"></p>
   </dialog>
 
+  <!-- The API key window (generate.js). Optional: opens with the "Use Claude
+       (API key)" button in Build. Without a key, scenes are made in the browser. -->
+  <dialog id="key-dialog" class="key-dialog">
+    <h2>Make scenes with Claude</h2>
+    <p>Without a key, Kept makes scenes with a free model that runs in this browser. With a key, it uses Claude, Anthropic's AI, instead: it can plan the whole scene, not just spot the shapes. Get a key at <strong>platform.claude.com</strong>.</p>
+    <label class="key-label">API key
+      <input type="password" id="key-main" class="text-input" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+    </label>
+    <label class="key-label">Backup key <span class="mono">optional</span>
+      <input type="password" id="key-backup" class="text-input" autocomplete="off" spellcheck="false" placeholder="used if the first one runs out">
+    </label>
+    <p class="hint small-hint">The keys are saved only in this browser: never in your project, its backup files, or Kept's code. The photos and words are sent to Anthropic to make the scenes.</p>
+    <div class="key-buttons">
+      <button id="key-save" class="btn-primary" type="button">Save and use Claude</button>
+      <button id="key-cancel" class="btn-small" type="button">Not now</button>
+      <button id="key-remove" class="link-btn" type="button">Remove saved keys</button>
+    </div>
+  </dialog>
+
   <!-- Our code. Loaded last so all the HTML above already exists when it runs.
        shapes.js (the starter shapes) comes first because sketch.js uses it. -->
   <script src="./shapes.js"></script>
@@ -321,6 +416,9 @@
   <script src="./ground.js"></script>
   <script src="./fit.js"></script>
   <script src="./make.js"></script>
+  <script src="./template.js"></script>
+  <script src="./photoscene.js"></script>
+  <script src="./generate.js"></script>
   <script src="./sketch.js"></script>
 </body>
 </html>

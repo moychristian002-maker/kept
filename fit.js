@@ -9,9 +9,9 @@
 //   bumpier than the rest (for example a flat court in front of hilly parks).
 //   Both sliders feed into groundY() in sketch.js, so the Build step changes
 //   too, and shapes on the ground ride along with the new hills.
-// - Colors: pick a palette (Grays, Sunset, Park greens, Wood / kraft). It
-//   colors the layers from light at the back to dark at the front, the way
-//   things far away look paler. Then you can give any layer, and the
+// - Colors: the preview is black and white. The layers go from light gray at
+//   the back to near-black at the front, the way things far away look paler,
+//   in front of a white background. You can still give any layer, and the
 //   background (the board at the very back), its own color.
 //   Each layer is cut from ONE sheet of material, so a layer has one color.
 //   These colors are ONLY for the preview. The laser files (piece 4) stay
@@ -41,23 +41,21 @@
 // ---------------------------------------------------------------------
 // SETTINGS
 // ---------------------------------------------------------------------
-// The palettes. "back" = the color of the board at the very back of the box.
-// "colors" = 5 colors from the BACK layer (light) to the FRONT layer (dark).
-// With fewer than 5 layers, layers get colors spread out across the 5.
-const PALETTES = {
-  grays:  { label: "Grays",       back: "#f4f4f2", colors: ["#d9d9d5", "#b3b3ae", "#8a8a85", "#555552", "#1e1e1e"] },
-  sunset: { label: "Sunset",      back: "#fdeadb", colors: ["#f8c9a0", "#f1a07a", "#d86d6c", "#9c4669", "#4b2549"] },
-  greens: { label: "Park greens", back: "#eef3e7", colors: ["#cfdcbf", "#a8c192", "#7ea06a", "#4f7548", "#25412b"] },
-  wood:   { label: "Wood / kraft", back: "#f4eadb", colors: ["#e7d3b1", "#d4b58b", "#b58b5f", "#8a6241", "#5a3c27"] }
-};
-const PALETTE_ORDER = ["grays", "sunset", "greens", "wood"];   // the order of the buttons
+// The black-and-white colors of the preview.
+// BACK_COLOR = the board at the very back of the box (off-white).
+// LAYER_GRAYS = 5 grays from the BACK layer (light) to the FRONT layer (near-black).
+// With fewer than 5 layers, layers get grays spread out across the 5.
+const BACK_COLOR = "#f4f4f2";
+const LAYER_GRAYS = ["#d9d9d5", "#b3b3ae", "#8a8a85", "#555552", "#1e1e1e"];
 
 // Sizes in the 3D preview, in units (100 units = 1 inch, same as everywhere)
-const LAYER_GAP = 35;         // space between layers inside the box (0.35 in)
+const LAYER_GAP = 12.5;       // from one layer to the next: one sheet (1/8 in), because
+                              // the layers are glued face to face (SHEET_THICK in make.js)
 const EXPLODED_GAP = 230;     // space between layers in the Exploded view
 const LAYER_THICK = 12;       // how thick each layer looks (about 1/8 in)
-const FRAME_BORDER = 45;      // how wide the black frame is
 const PICTURE_SCALE = 0.6;    // pixels per unit in each layer's picture (higher = sharper, slower)
+const ETCH_LINE = 3;          // how thick etched outlines look in 3D, in units (about 2 pixels;
+                              // the real line is far thinner, but it would be invisible here)
 
 // The camera angles for the view buttons.
 // yaw = turn left / right, pitch = tilt up / down (both in radians), gap = space between layers
@@ -77,6 +75,7 @@ const MAX_PITCH = 0.6;        // about 35°: how far you can tilt it
 let preview = null;               // the 3D p5 sketch (made in setupFit)
 let previewReady = false;         // true once its setup() has run
 let layerPictures = [];           // one p5.Graphics picture per layer, back to front
+let backPicture = null;           // the Background layer's sky shapes, in white (tinted when drawn)
 let picturesStale = true;         // true = the pictures need redrawing (something changed)
 let view   = { ...VIEWS.angle };  // the camera right now...
 let target = { ...VIEWS.angle };  // ...and where it's moving to (it glides there smoothly)
@@ -115,7 +114,6 @@ function setupFit() {
 function openFit() {
   const style = fitStyle();
   document.getElementById("bold-slider").value = Math.round(style.bumpiness * 100);
-  renderPalettes();
   renderFitLayers();
   movePreviewTo("preview-holder", false);   // the 3D canvas comes back from Make, if it was there
 }
@@ -134,8 +132,8 @@ function movePreviewTo(holderId, showCuts) {
 // The Fit settings. Gifts saved before piece 3 don't have them yet,
 // so this adds the normal ones the first time they're needed.
 function fitStyle() {
-  if (!project.style) project.style = { bumpiness: 0.5, palette: "grays" };
-  if (!PALETTES[project.style.palette]) project.style.palette = "grays";
+  if (!project.style) project.style = { bumpiness: 0.5 };
+  delete project.style.palette;       // (gifts saved when there were color palettes had one)
   return project.style;
 }
 
@@ -149,55 +147,19 @@ function refreshPreview() {
 // COLORS
 // ---------------------------------------------------------------------
 // The color a layer shows in the preview: its own color if you picked one,
-// otherwise its palette color for its spot (back = light, front = dark).
+// otherwise its gray for its spot (back = light, front = dark).
 function layerColor(layer) {
   if (layer.color) return layer.color;
-  const colors = PALETTES[fitStyle().palette].colors;
   const index = project.layers.indexOf(layer);
   const count = project.layers.length;
-  const t = count > 1 ? index / (count - 1) : 1;      // 0 at the back, 1 at the front
-  return colors[Math.round(t * (colors.length - 1))]; // the nearest of the 5 colors
+  const t = count > 1 ? index / (count - 1) : 1;                // 0 at the back, 1 at the front
+  return LAYER_GRAYS[Math.round(t * (LAYER_GRAYS.length - 1))]; // the nearest of the 5 grays
 }
 
 // The color of the background (the board at the very back of the box):
-// the color you picked for it, otherwise the palette's background color.
+// the color you picked for it, otherwise off-white.
 function backColor() {
-  return fitStyle().backColor || PALETTES[fitStyle().palette].back;
-}
-
-// Picking a palette colors every layer AND the background with it, and clears
-// colors you picked yourself (so the whole box matches again)
-function choosePalette(name) {
-  fitStyle().palette = name;
-  delete fitStyle().backColor;
-  for (const layer of project.layers) delete layer.color;
-  renderPalettes();
-  renderFitLayers();
-  refreshPreview();
-}
-
-// The palette buttons: a strip of the 5 colors, and the name
-function renderPalettes() {
-  const list = document.getElementById("palette-list");
-  list.innerHTML = "";
-
-  for (const name of PALETTE_ORDER) {
-    const palette = PALETTES[name];
-    const btn = makeEl("button", "palette-btn");
-    btn.type = "button";
-    if (name === fitStyle().palette) btn.classList.add("active");
-
-    const strip = makeEl("span", "palette-strip");
-    for (const c of palette.colors) {
-      const chip = makeEl("span");
-      chip.style.background = c;
-      strip.appendChild(chip);
-    }
-    btn.appendChild(strip);
-    btn.appendChild(makeEl("span", "palette-name", palette.label));
-    btn.addEventListener("click", () => choosePalette(name));
-    list.appendChild(btn);
-  }
+  return fitStyle().backColor || BACK_COLOR;
 }
 
 
@@ -220,7 +182,7 @@ function renderFitLayers() {
   backInput.type = "color";
   backInput.className = "color-swatch";
   backInput.value = backColor();
-  backInput.title = "Pick the background's color (choosing a palette again resets it)";
+  backInput.title = "Pick the background's color (white unless you pick one)";
   backInput.addEventListener("input", () => {
     fitStyle().backColor = backInput.value;
     // (The background isn't one of the layer pictures, so nothing needs redrawing:
@@ -250,7 +212,7 @@ function renderFitLayers() {
     colorInput.type = "color";
     colorInput.className = "color-swatch";
     colorInput.value = layerColor(layer);
-    colorInput.title = "Pick this layer's own color (choosing a palette again resets it)";
+    colorInput.title = "Pick this layer's own color (gray unless you pick one)";
     colorInput.addEventListener("input", () => {
       layer.color = colorInput.value;
       refreshPreview();
@@ -326,13 +288,16 @@ function drawLayerPicture(g, layer) {
     g.endShape(g.CLOSE);
   }
 
-  // On the Make page: the engraving too, as a darker "burned" version of the
-  // layer's color. engravePath() (make.js) gives the letters as an outline
-  // (an opentype.js Path), which can draw itself onto a canvas.
+  // On the Make page: the engraving too. The laser etches the letters'
+  // OUTLINES, so they're drawn as thin lines in a darker "burned" version of
+  // the layer's color. engravePath() (make.js) gives the letters as an
+  // outline (an opentype.js Path), which can draw itself onto a canvas.
   if (previewShowsCuts) {
     const path = engravePath(layer);
     if (path) {
-      path.fill = lerpColor(color(layerColor(layer)), color(0), 0.45).toString("#rrggbb");
+      path.fill = null;                       // no fill: just the outline
+      path.stroke = lerpColor(color(layerColor(layer)), color(0), 0.45).toString("#rrggbb");
+      path.strokeWidth = ETCH_LINE;
       path.draw(g.drawingContext);            // drawingContext = the picture's plain canvas
     }
   }
@@ -409,18 +374,23 @@ function previewSketch(p) {
     p.noStroke();
 
     // Where everything sits front to back (z). Bigger z = closer to you.
-    // The layers are centered on z = 0; the back board is one gap behind the back layer.
+    // The layers are centered on z = 0, each one gap in front of the last.
+    // The back board is one gap behind the back layer, and the frame front
+    // one gap in front of the front layer.
     const count = project.layers.length;
     const layerZ = (i) => (i - (count - 1) / 2) * view.gap;
     const backZ  = layerZ(0) - view.gap;
-    const frontZ = layerZ(count - 1) + view.gap * 0.7;
+    const frontZ = layerZ(count - 1) + view.gap;
 
     // Turn the whole box, then size it to fit the canvas.
     // (How wide it looks depends on the angle: turned, you also see its depth.)
     p.rotateX(view.pitch);
     p.rotateY(view.yaw);
-    const boxW  = frameW() + FRAME_BORDER * 2;
-    const boxH  = frameH() + FRAME_BORDER * 2;
+    // (the layers + a wall on each side; exploded on the Make page, the walls
+    // are pulled out 120 units more on each side, see drawBox)
+    const pulled = previewShowsCuts && view.gap >= LAYER_GAP * 2 ? 120 * 2 : 0;
+    const boxW  = frameW() + SHEET_THICK * 2 + pulled;
+    const boxH  = frameH() + SHEET_THICK * 2 + pulled;
     const depth = frontZ - backZ;
     const seenW = boxW * Math.abs(Math.cos(view.yaw))   + depth * Math.abs(Math.sin(view.yaw));
     const seenH = boxH * Math.abs(Math.cos(view.pitch)) + depth * Math.abs(Math.sin(view.pitch));
@@ -433,10 +403,28 @@ function previewSketch(p) {
     p.plane(frameW(), frameH());
     p.pop();
 
-    // 2. The frame: 4 black bars around the layers. Lights make its sides
-    //    a little different shades, so it looks solid. (Hidden when exploded.)
-    //    On the Make page we show only the pieces you cut, so no black frame.
-    if (view.gap < LAYER_GAP * 2 && !previewShowsCuts) drawFrame(p, backZ, frontZ);
+    //    ...and the sky shapes' outlines etched into it (the Background tab in
+    //    02 Build), a darker "burned" version of its color, a hair in front of the board
+    if (backPicture && project.background.shapes.length > 0) {
+      p.push();
+      p.translate(0, 0, backZ + 0.5);
+      p.tint(p.lerpColor(p.color(backColor()), p.color(0), 0.45));
+      p.texture(backPicture);
+      p.plane(frameW(), frameH());
+      p.pop();
+      p.tint(255);
+    }
+
+    // 2. The frame (the box): its 4 walls and the front border, at their real
+    //    size (see THE BOX in make.js). Lights make its sides a little
+    //    different shades, so it looks solid.
+    //    On 03 Fit it's black, like a painted frame (hidden when exploded).
+    //    On the Make page it's every cut piece, in the board's color with
+    //    dark edges (so the light pieces show against the light page), and
+    //    only if the frame is included. Exploded, its pieces are pulled apart.
+    const exploded = view.gap >= LAYER_GAP * 2;
+    if (previewShowsCuts && includeFrame) drawBox(p, backZ, frontZ, backColor(), exploded, true);
+    if (!previewShowsCuts && !exploded)   drawBox(p, backZ, frontZ, 40, false, false);
 
     // 3. The layers, back to front. Each one is its picture on a plane, stacked
     //    a few times with darker copies behind it, so it looks like it has thickness.
@@ -455,61 +443,81 @@ function previewSketch(p) {
         p.pop();
       }
     }
-
-    // 4. On the Make page: the frame front, on top of everything (if it's included)
-    if (previewShowsCuts && includeFrameFront) drawFrameFront(p, frontZ);
   };
 }
 
-// The frame front piece (Make page): a flat border with a window, the same
-// size as the layers. Drawn as 4 thin bars, in the background's color
-// (it's usually cut from the same board as the background).
-function drawFrameFront(p, z) {
-  const w = frameW(), h = frameH(), m = MAT_WIDTH;     // MAT_WIDTH is in make.js
-  p.push();
-  p.ambientLight(170);
-  p.directionalLight(255, 255, 255, 0.4, 0.5, -1);
-  p.fill(backColor());
-  // [x, y, width, height] of each bar, measured from the middle
-  const bars = [
-    [0, -(h - m) / 2, w, m],          // top
-    [0,  (h - m) / 2, w, m],          // bottom
-    [-(w - m) / 2, 0, m, h - m * 2],  // left
-    [ (w - m) / 2, 0, m, h - m * 2]   // right
-  ];
-  for (const [x, y, bw, bh] of bars) {
+// The box around the layers (see THE BOX in make.js), at its real size:
+// - the 4 walls, one sheet thick and as deep as the whole box
+//   ((layers + 2) sheets: the back board, every layer and the front)
+// - the frame front: a border with a window, one sheet thick. Its border is
+//   one sheet (the wall) plus MAT_WIDTH, so it hides MAT_WIDTH of every layer.
+// - outlined (the Make page): every edge gets a thin dark line, and the back
+//   board is drawn as a piece too (one sheet thick)
+// - exploded: each wall is pulled straight out from the box (PULL units),
+//   so you can see every piece on its own
+// Every part is a p.box(width, height, depth) placed by its middle.
+// (The finger joints aren't drawn: from this far away they'd be too small to see.)
+function drawBox(p, backZ, frontZ, color, exploded, outlined) {
+  const T = SHEET_THICK, w = frameW(), h = frameH();    // (both in make.js / sketch.js)
+  const outW = w + T * 2, outH = h + T * 2;             // the outside of the box
+  const PULL = exploded ? 120 : 0;                      // how far the walls are pulled out
+  const part = (x, y, z, bw, bh, bd) => {
     p.push();
-    p.translate(x, y, z - LAYER_THICK / 2);
-    p.box(bw, bh, LAYER_THICK);
+    p.translate(x, y, z);
+    p.box(bw, bh, bd);
     p.pop();
-  }
-  p.pop();
-  p.noLights();
-}
-
-// The frame: top, bottom, left and right bars, from the back board to the front
-function drawFrame(p, backZ, frontZ) {
-  const w = frameW(), h = frameH(), b = FRAME_BORDER;
-  const depth = frontZ - backZ;
-  const middleZ = (backZ + frontZ) / 2;
+  };
 
   p.push();
-  p.ambientLight(110);
+  p.ambientLight(color === 40 ? 110 : 170);             // a dark frame needs less light to look dark
   p.directionalLight(255, 255, 255, 0.4, 0.5, -1);
-  p.fill(40);
-  // [x, y, width, height] of each bar, measured from the middle of the frame
-  const bars = [
-    [0, -(h + b) / 2, w + b * 2, b],    // top
-    [0,  (h + b) / 2, w + b * 2, b],    // bottom
-    [-(w + b) / 2, 0, b, h],            // left
-    [ (w + b) / 2, 0, b, h]             // right
-  ];
-  for (const [x, y, bw, bh] of bars) {
-    p.push();
-    p.translate(x, y, middleZ);
-    p.box(bw, bh, depth);
-    p.pop();
+  p.fill(color);
+  if (outlined) { p.stroke(60); p.strokeWeight(1); }    // thin dark edges
+  else p.noStroke();
+
+  // The back board, as a piece: one sheet thick, just behind where the
+  // background is drawn (backZ - T to backZ, a hair back so they don't flicker)
+  if (outlined) part(0, 0, backZ - T / 2 - 0.5, w, h, T);
+
+  // The walls: from the back of the back board to the front of the frame
+  // front. Exploded, they keep their real depth and stay by the back board
+  // (that's where they're glued on first), pulled out to the sides.
+  const depth = exploded ? (project.layers.length + 2) * T : frontZ - (backZ - T);
+  const middleZ = (backZ - T) + depth / 2;
+  part(0, -(h + T) / 2 - PULL, middleZ, outW, T, depth); // top (full width: it covers the corners)
+  part(0,  (h + T) / 2 + PULL, middleZ, outW, T, depth); // bottom
+  part(-(w + T) / 2 - PULL, 0, middleZ, T, h, depth);    // left (between the top and bottom)
+  part( (w + T) / 2 + PULL, 0, middleZ, T, h, depth);    // right
+
+  // The frame front: 4 bars around the window, one sheet thick, just in
+  // front of the front layer (frontZ - T to frontZ, a hair forward so it
+  // doesn't flicker against the layer)
+  const m = T + MAT_WIDTH;                              // how wide the border is
+  const z = frontZ - T / 2 + 0.5;
+  p.noStroke();                                         // (its edges are drawn below, as ONE piece)
+  part(0, -(outH - m) / 2, z, outW, m, T);               // top
+  part(0,  (outH - m) / 2, z, outW, m, T);               // bottom
+  part(-(outW - m) / 2, 0, z, m, outH - m * 2, T);       // left
+  part( (outW - m) / 2, 0, z, m, outH - m * 2, T);       // right
+
+  // Its edges: the outside and the window, on its front and back faces, and
+  // the short lines joining them at the corners. (Drawn as lines, because
+  // the 4 bars' own edges would make it look like 4 pieces.)
+  if (outlined) {
+    p.stroke(60);
+    p.strokeWeight(1);
+    const zFront = z + T / 2 + 0.2, zBack = z - T / 2 - 0.2;
+    for (const [rw, rh] of [[outW, outH], [outW - m * 2, outH - m * 2]]) {   // the outside, the window
+      const corners = [[-rw / 2, -rh / 2], [rw / 2, -rh / 2], [rw / 2, rh / 2], [-rw / 2, rh / 2]];
+      corners.forEach(([x1, y1], i) => {
+        const [x2, y2] = corners[(i + 1) % 4];                               // the next corner
+        p.line(x1, y1, zFront, x2, y2, zFront);
+        p.line(x1, y1, zBack, x2, y2, zBack);
+        p.line(x1, y1, zFront, x1, y1, zBack);
+      });
+    }
   }
+
   p.pop();
   p.noLights();                         // the layers stay their true colors
 }
@@ -532,5 +540,28 @@ function makeLayerPictures(p) {
   }
 
   project.layers.forEach((layer, i) => drawLayerPicture(layerPictures[i], layer));
+
+  // The background's sky shapes, as the laser etches them: just their
+  // outlines (backgroundRings() in make.js merges each shape into one edge).
+  // Drawn WHITE, so draw() can tint them to any color (a white picture
+  // tinted brown shows brown). That way picking a new background color
+  // doesn't need a redraw.
+  if (!backPicture || backPicture.width !== w || backPicture.height !== h) {
+    if (backPicture) backPicture.remove();
+    backPicture = p.createGraphics(w, h);
+    backPicture.pixelDensity(1);
+  }
+  backPicture.clear();
+  backPicture.push();
+  backPicture.scale(PICTURE_SCALE);
+  backPicture.noFill();
+  backPicture.stroke(255);
+  backPicture.strokeWeight(ETCH_LINE);
+  for (const ring of backgroundRings()) {
+    backPicture.beginShape();
+    for (const [x, y] of ring) backPicture.vertex(x, y);
+    backPicture.endShape(backPicture.CLOSE);
+  }
+  backPicture.pop();
   picturesStale = false;
 }

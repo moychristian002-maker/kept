@@ -257,7 +257,7 @@ function groundChanged() {
 // Runs when a layer opens, and after every change.
 function renderGroundPanel() {
   const layer = getLayer(currentLayerId);
-  if (!layer) return;
+  if (!layer || isBackground(layer)) return;          // (the background has no ground)
   const type = groundType(layer);
 
   // The chosen shape's button is dark

@@ -4,20 +4,35 @@
 //
 // WHAT IT MAKES (4a): one SVG file per piece of the shadowbox, back to front,
 // all packed into one ZIP file:
-//   01 Background   a plain rectangle (the board at the very back)
+//   01 Background   the board at the very back (plus its etched sky shapes)
 //   02.. layers     one per place: its scene's outline, plus any text you add (engraved)
-//   last Frame front (optional) a rectangle with a window cut out, that sits
-//                   on top and hides the edges of the layers
-// Every piece is the same size as the frame (8 x 10 in), so they all line up.
+//   then THE FRAME (optional, on by default), a box that fits together like
+//   a puzzle:
+//     Frame front   a border with a window, that hides the edges of the layers
+//     Top, Bottom, Left side, Right side   the 4 walls
+// The layers are the size of the frame (8 x 10 in). They're glued into one
+// stack, face to face, and the stack fits snugly INSIDE the walls.
+//
+// THE BOX (finger joints): the back board, the front and the 4 walls meet
+// at their edges with interlocking teeth ("fingers"), like a puzzle. Each
+// edge is split into an odd number of equal steps; one piece has a tooth on
+// the 1st, 3rd, 5th... step and the other piece on the 2nd, 4th...
+// The teeth are as deep as the material is thick (SHEET_THICK), so they
+// end flush with the outside. The walls are as deep as everything they
+// hold: the back board + every layer + the front, one sheet each.
 //
 // THE LASER COLORS (the laser software reads these):
-//   red   #FF0000 thin line (0.01 in) = CUT all the way through
-//   blue  #0000FF filled              = ENGRAVE (mark the surface)
-//   black #000000 filled              = RASTER (burn a filled area; not used yet)
+//   red   #FF0000 line, 0.001 in   = CUT all the way through
+//   blue  #0000FF line, 0.001 in   = ENGRAVE (vector etch: the laser traces
+//                                    the outline on the surface, no cutting)
+//   black #000000 filled           = RASTER (burn a filled area; not used yet)
+// Cut and engrave lines are outlines only (no fill), 0.001 in wide: the
+// laser software reads a hairline as "follow this line".
 //
-// REAL SIZE: the files say width="8in" height="10in", and inside them
-// 1 unit = 0.01 in (the same units as the rest of the app, 100 per inch).
-// So the laser software opens them at the exact size.
+// REAL SIZE: each file says its real size (a layer: width="8in"
+// height="10in"), and inside them 1 unit = 0.01 in (the same units as the
+// rest of the app, 100 per inch). So the laser software opens them at the
+// exact size.
 //
 // MERGING OUTLINES: in a layer, the shapes and the ground overlap. If we cut
 // every shape's own outline, the laser would cut along every overlap and the
@@ -33,12 +48,15 @@
 //
 // 3D VIEW: the "Flat file / 3D" switch borrows Fit's 3D preview (fit.js) and
 // shows the pieces the way they'll look cut: each layer in its color, the
-// engraving as a darker burned mark, and the frame front on top.
+// engraving as a darker burned mark, and the box around them.
 //
 // THE ZIP: made with a library called JSZip (also loaded in index.html).
 //
+// PRINT A TEMPLATE (4c): the other switch at the top of the page. Its code
+// is in template.js (a PDF to print and cut by hand).
+//
 // COMING NEXT: 4b = cut check (too-thin parts, pieces that would fall out),
-// material and laser bed size. 4c = Print a template (PDF).
+// material and laser bed size.
 // =====================================================================
 
 
@@ -46,8 +64,12 @@
 // SETTINGS
 // ---------------------------------------------------------------------
 const CUT_COLOR = "#FF0000";       // red line = cut
-const ENGRAVE_COLOR = "#0000FF";   // blue fill = engrave
-const CUT_WIDTH = 1;               // the cut line's width: 1 unit = 0.01 in
+const ENGRAVE_COLOR = "#0000FF";   // blue line = engrave (etch the outline)
+const LASER_LINE = 0.1;            // every cut and engrave line's width: 0.1 unit = 0.001 in
+
+const SHEET_THICK = 12.5;          // how thick the material is: 1/8 in (12.5 units).
+                                   // The finger joints' teeth are this deep.
+const FINGER = 50;                 // about how wide each finger joint tooth is (0.5 in)
 
 const MAT_WIDTH = 40;              // how wide the frame front's border is (0.4 in).
                                    // Anything closer to the edge than this is hidden.
@@ -63,8 +85,9 @@ const GUESS_WIDTH = 0.6;           // until the font loads: guess each letter is
 // ---------------------------------------------------------------------
 let engraveFont = null;            // the font, once it has loaded (a p5.Font)
 let makeSelected = "back";         // which piece is showing: "back", "front", or a layer's id
-let includeFrameFront = true;      // the "Include a frame front" checkbox
+let includeFrame = true;           // the "Include the frame" checkbox (the front + 4 walls)
 let makeMode = "flat";             // the middle shows "flat" (one piece's file) or "3d" (all pieces stacked)
+let textDrag = null;               // while dragging the text: where on the text you grabbed it
 
 
 // ---------------------------------------------------------------------
@@ -78,9 +101,11 @@ function setupMake() {
     (err) => console.warn("Kept: couldn't load the engraving font, text will be saved as plain text.", err));
 
   document.getElementById("include-front").addEventListener("change", (e) => {
-    includeFrameFront = e.target.checked;
-    if (makeSelected === "front" && !includeFrameFront) makeSelected = "back";
+    includeFrame = e.target.checked;
+    // If a frame piece was showing and the frame is gone now, show the back board
+    if (!makePieces().some(p => p.key === makeSelected)) makeSelected = "back";
     renderMake();
+    refreshPreview();                        // the 3D view (fit.js)
   });
 
   // Typing in the "Engraved text" box changes the selected layer's text
@@ -92,22 +117,41 @@ function setupMake() {
     refreshPreview();                        // and the 3D view's pictures (fit.js)
   });
 
+  // Dragging the text in the preview moves it (see MOVING THE TEXT below).
+  // The listeners go on the box AROUND the drawing, because the drawing
+  // itself is replaced every time it's redrawn.
+  const previewBox = document.getElementById("make-preview");
+  previewBox.addEventListener("pointerdown", startTextDrag);
+  previewBox.addEventListener("pointermove", moveTextDrag);
+  previewBox.addEventListener("pointerup", endTextDrag);
+  previewBox.addEventListener("pointercancel", endTextDrag);
+
+  // "Put it back in the automatic spot": forget the spot it was dragged to
+  document.getElementById("engrave-reset").addEventListener("click", () => {
+    const layer = getLayer(makeSelected);
+    if (!layer) return;
+    delete layer.engraveAt;
+    renderMakePreview();
+    refreshPreview();
+  });
+
   // The "Flat file / 3D" switch above the preview
   for (const btn of document.querySelectorAll(".mode-btn")) {
     btn.addEventListener("click", () => setMakeMode(btn.dataset.mode));
   }
 
   document.getElementById("download-zip").addEventListener("click", downloadZip);
+
+  setupTemplate();                           // the Print a template side (template.js)
 }
 
 // Runs every time you open the Make step (called from showStep() in sketch.js)
 function openMake() {
-  // If the selected layer was deleted, show the back board instead
-  if (makeSelected !== "back" && makeSelected !== "front" && !getLayer(makeSelected)) {
-    makeSelected = "back";
-  }
+  // If the selected piece is gone (a deleted layer), show the back board instead
+  if (!makePieces().some(p => p.key === makeSelected)) makeSelected = "back";
   renderMake();
   setMakeMode(makeMode);                     // (moves the 3D canvas here if 3D was on)
+  setMakeOutput(makeOutput);                 // Laser cut or Print a template (template.js)
 }
 
 // "Flat file": one piece's SVG, exactly what gets downloaded.
@@ -131,14 +175,22 @@ function makeIsOpen() {
 // ---------------------------------------------------------------------
 // THE PIECES (back to front)
 // ---------------------------------------------------------------------
-// The list of every piece that gets a file, in stacking order (back first).
-// key = how we find it ("back", "front", or the layer's id)
+// The list of every piece that gets a file: the back board, the layers
+// (back to front), then the frame's pieces.
+// key = how we find it ("back", a layer's id, "front", "top"...)
+// kind = "back", "layer", "front" or "wall"
 function makePieces() {
   const pieces = [{ key: "back", kind: "back", name: "Background" }];
   for (const layer of project.layers) {
     pieces.push({ key: layer.id, kind: "layer", name: layer.name, layer: layer });
   }
-  if (includeFrameFront) pieces.push({ key: "front", kind: "front", name: "Frame front" });
+  if (includeFrame) {
+    pieces.push({ key: "front", kind: "front", name: "Frame front" });
+    pieces.push({ key: "top",    kind: "wall", name: "Top" });
+    pieces.push({ key: "bottom", kind: "wall", name: "Bottom" });
+    pieces.push({ key: "left",   kind: "wall", name: "Left side" });
+    pieces.push({ key: "right",  kind: "wall", name: "Right side" });
+  }
 
   // Number them 01, 02, 03... (this is also the order to stack them in)
   pieces.forEach((piece, i) => piece.number = String(i + 1).padStart(2, "0"));
@@ -191,6 +243,26 @@ function layerCutShape(layer) {
   }
 }
 
+// The Background layer's shapes (the sun, clouds...) as rings, for engraving
+// into the back board. Like layerCutShape: merged into one and trimmed to
+// the frame, but with no ground. Gives back a list of rings ([] if there are
+// no shapes). If merging fails, the outlines one by one.
+function backgroundRings() {
+  const outlines = project.background.shapes.flatMap(s => placedShape(project.background, s))   // (sketch.js)
+    .filter(ring => ring.length >= 3);
+  if (outlines.length === 0) return [];
+
+  const W = frameW(), H = frameH();
+  const frame = [[[0, 0], [W, 0], [W, H], [0, H]]];
+  try {
+    const merged = polygonClipping.union(...outlines.map(ring => [ring]));
+    return polygonClipping.intersection(merged, frame).flat();
+  } catch (err) {
+    console.warn("Kept: couldn't merge the background's outlines", err);
+    return outlines;
+  }
+}
+
 // Turns rings into SVG path text: "M x y L x y L x y Z" for each ring.
 // M = move to the first point, L = line to the next, Z = close the ring.
 function ringsToPath(rings) {
@@ -213,9 +285,11 @@ function rectRing(x, y, w, h) {
 // below this layer's hills, but above everything in FRONT of it (the hills
 // and shapes of the layers in front would hide it), and inside the frame
 // front's window. It tries the middle first, then further and further to the sides.
-// Gives back { x, baseline, size, width, hidden }.
+// Gives back { x, baseline, size, width, hidden, offLayer }.
 // hidden = true means there's no spot where it shows: it's put below the
 // hills anyway (it still gets engraved, it's just covered by a layer in front).
+// If the text was dragged to a spot by hand (layer.engraveAt), it goes
+// there instead, and hidden / offLayer say whether that spot works.
 function textPlacement(layer, text) {
   const W = frameW(), H = frameH();
   const index = project.layers.indexOf(layer);
@@ -249,6 +323,30 @@ function textPlacement(layer, text) {
     return { top: ownLow + TEXT_GAP, bottom: frontTop - TEXT_GAP };
   };
 
+  // MOVED BY HAND (dragged in the 04 Make preview): engraveAt = where the
+  // text's middle and its baseline go, in units. constrain() keeps it
+  // inside the frame.
+  if (layer.engraveAt) {
+    const cx = constrain(layer.engraveAt.x, width / 2, W - width / 2);
+    const baseline = constrain(layer.engraveAt.y, height, H);
+    const left = cx - width / 2, top = baseline - height;
+    // Covered: lower than something in front, or outside the frame front's window
+    const front = strip(cx);
+    const hidden = baseline > front.bottom + TEXT_GAP ||
+                   left < MAT_WIDTH || left + width > W - MAT_WIDTH || top < MAT_WIDTH || baseline > H - MAT_WIDTH;
+    // Off the layer: part of the text is where this layer is cut away (the
+    // open sky above its hills), so those letters would have nothing to be
+    // etched on. difference() = the text's box minus the layer's piece:
+    // anything left over is off the layer.
+    let offLayer = false;
+    const piece = layerCutShape(layer);
+    if (piece) {
+      const box = [[[left, top], [left + width, top], [left + width, baseline], [left, baseline]]];
+      offLayer = polygonClipping.difference(box, piece).length > 0;
+    }
+    return { x: left, baseline, size, width, hidden, offLayer };
+  }
+
   // Try the middle, then 20 units left, 20 right, 40 left, 40 right...
   const minX = MAT_WIDTH + width / 2 + 10, maxX = W - MAT_WIDTH - width / 2 - 10;
   for (let step = 0; step <= W; step += 20) {
@@ -280,8 +378,8 @@ function engravePath(layer) {
   return engraveFont.font.getPath(text, spot.x, spot.baseline, spot.size);
 }
 
-// The engraved text as SVG (blue). With the font loaded, the letters become
-// outlines (a path). Without it, plain SVG text (needs the font on the laser computer).
+// The engraved text as SVG (pieceSVG draws it as a blue outline). With the
+// font loaded, the letters become outlines (a path). Without it, plain SVG text (needs the font on the laser computer).
 function engraveSVG(layer) {
   const text = engraveText(layer).trim();
   if (!text) return "";
@@ -294,6 +392,69 @@ function engraveSVG(layer) {
          'font-size="' + spot.size.toFixed(2) + '">' + escapeXML(text) + "</text>";
 }
 
+// ---------------------------------------------------------------------
+// MOVING THE TEXT (drag it in the Flat file preview)
+// ---------------------------------------------------------------------
+// Where the pointer is, in units (the drawing's own numbers, 100 per inch).
+// getScreenCTM() = how the drawing is sized and placed on the screen;
+// inverse() turns that around, from screen pixels back into units.
+function previewPoint(e) {
+  const svg = document.querySelector("#make-preview svg");
+  if (!svg) return null;
+  return new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+}
+
+// The selected layer and where its text is, or null (not a layer, or no text)
+function selectedText() {
+  const layer = getLayer(makeSelected);
+  const text = layer ? engraveText(layer).trim() : "";
+  if (!text) return null;
+  return { layer, spot: textPlacement(layer, text) };
+}
+
+// Is the point on the text? (its box, plus a little extra so it's easy to grab)
+function isOnText(pt, spot) {
+  const extra = 8, height = spot.size * 0.75;
+  return pt.x > spot.x - extra && pt.x < spot.x + spot.width + extra &&
+         pt.y > spot.baseline - height - extra && pt.y < spot.baseline + extra;
+}
+
+// Pressing on the text starts a drag. textDrag remembers where on the text
+// you grabbed it, so it doesn't jump to put its middle under the pointer.
+function startTextDrag(e) {
+  const found = selectedText();
+  const pt = previewPoint(e);
+  if (!found || !pt || !isOnText(pt, found.spot)) return;
+  textDrag = { dx: pt.x - (found.spot.x + found.spot.width / 2), dy: pt.y - found.spot.baseline };
+  e.currentTarget.setPointerCapture(e.pointerId);    // keep getting the moves, even off the box
+  e.preventDefault();                                 // (don't start selecting text on the page)
+}
+
+function moveTextDrag(e) {
+  const pt = previewPoint(e);
+  if (!pt) return;
+  // Not dragging: just show a "move" cursor over the text
+  if (!textDrag) {
+    const found = selectedText();
+    e.currentTarget.style.cursor = found && isOnText(pt, found.spot) ? "move" : "";
+    return;
+  }
+  // Dragging: the text's new spot. Saved the way textPlacement() kept it
+  // (inside the frame), so it can't wander off where you can't grab it.
+  const found = selectedText();
+  found.layer.engraveAt = { x: pt.x - textDrag.dx, y: pt.y - textDrag.dy };
+  const spot = textPlacement(found.layer, engraveText(found.layer).trim());
+  found.layer.engraveAt = { x: spot.x + spot.width / 2, y: spot.baseline };
+  renderMakePreview();
+}
+
+function endTextDrag() {
+  if (!textDrag) return;
+  textDrag = null;
+  renderMakePreview();
+  refreshPreview();                                   // the 3D view's pictures (fit.js)
+}
+
 // Makes text safe to put inside an SVG file (& < > would break it)
 function escapeXML(text) {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -303,39 +464,167 @@ function escapeXML(text) {
 // ---------------------------------------------------------------------
 // THE SVG FILE FOR ONE PIECE
 // ---------------------------------------------------------------------
+// Every outline of a piece, as rings of [x, y] points in units: the lines
+// that get cut. (Used by the SVG file below, and by the print template in template.js.)
+function pieceRings(piece) {
+  const W = frameW(), H = frameH(), T = SHEET_THICK;
+  const box = frameBoxSize();
+
+  // The back board: with the frame, a finger-jointed face the size of the
+  // whole box. Without it, a plain rectangle the size of the layers.
+  if (piece.kind === "back") {
+    return includeFrame ? fingerFace(box.w, box.h, ALL_TEETH) : [rectRing(0, 0, W, H)];
+  }
+
+  // The frame front: the same finger-jointed face, with the window cut out.
+  // The window is measured from the layers' edge (they start one sheet in
+  // from the outside), so the border hides MAT_WIDTH of every layer.
+  if (piece.kind === "front") {
+    const window = rectRing(T + MAT_WIDTH, T + MAT_WIDTH, W - MAT_WIDTH * 2, H - MAT_WIDTH * 2);
+    return fingerFace(box.w, box.h, ALL_TEETH).concat([window]);   // a ring inside a ring = a hole
+  }
+
+  // The walls. Each one's teeth line up with the gaps in the pieces it meets:
+  // - top and bottom: as wide as the box, as deep as the box. Gaps on
+  //   every edge (the front, back and sides have the teeth at their corners).
+  // - left and right sides: as tall as the box, as deep as the box. Teeth
+  //   at the corners where they meet the top and bottom, gaps where they
+  //   meet the front and back.
+  // fingerFace(width, height, teeth): teeth = which edges have a tooth at
+  // each end { top, bottom, left, right }.
+  if (piece.key === "top" || piece.key === "bottom") {
+    return fingerFace(box.w, box.d, { top: false, bottom: false, left: false, right: false });
+  }
+  if (piece.key === "left" || piece.key === "right") {
+    return fingerFace(box.d, box.h, { top: true, bottom: true, left: false, right: false });
+  }
+
+  // A layer: its merged outline. flat() turns [piece [ring, hole...], piece...]
+  // into one list of rings. If merging failed, the outlines one by one.
+  const shape = layerCutShape(piece.layer);
+  return shape ? shape.flat() : layerPolygons(piece.layer);
+}
+
+// How big a piece is, in units: { w, h }
+function pieceSize(piece) {
+  const box = frameBoxSize();
+  if (piece.kind === "layer" || (piece.kind === "back" && !includeFrame)) return { w: frameW(), h: frameH() };
+  if (piece.kind === "back" || piece.kind === "front") return { w: box.w, h: box.h };
+  if (piece.key === "top" || piece.key === "bottom") return { w: box.w, h: box.d };
+  return { w: box.d, h: box.h };                         // the left and right sides
+}
+
+// A piece's size in inches, rounded to 3 decimals: { w, h }
+// (the + turns "8.250" back into the number 8.25)
+function pieceInches(piece) {
+  const size = pieceSize(piece);
+  return { w: +(size.w / UNITS_PER_INCH).toFixed(3), h: +(size.h / UNITS_PER_INCH).toFixed(3) };
+}
+
+// Moves every point of some rings over by d units, right and down
+function shiftRings(rings, d) {
+  return rings.map(ring => ring.map(([x, y]) => [x + d, y + d]));
+}
+
+// Where the layers' corner is on a piece, in units. On the jointed back
+// board it's one sheet in from the outside (inside the walls); everywhere
+// else 0. (The sky shapes on the back board are drawn in the layers' units,
+// so they're moved over by this much.)
+function pieceInset(piece) {
+  return piece.kind === "back" && includeFrame ? SHEET_THICK : 0;
+}
+
+
+// ---------------------------------------------------------------------
+// THE BOX: finger joints
+// ---------------------------------------------------------------------
+// The outside size of the whole box, in units:
+//   w, h = the layers' size plus a wall (one sheet) on each side
+//   d    = how deep: the back board + every layer + the front, one sheet each
+function frameBoxSize() {
+  const T = SHEET_THICK;
+  return { w: frameW() + T * 2, h: frameH() + T * 2, d: (project.layers.length + 2) * T };
+}
+
+// The back board and the front have a tooth at both ends of every edge
+const ALL_TEETH = { top: true, bottom: true, left: true, right: true };
+
+// How an edge of this length is split into steps: an ODD number of equal
+// steps, about FINGER wide (at least 3), so both ends are the same kind.
+function fingerSteps(length) {
+  let count = Math.max(3, Math.floor(length / FINGER));
+  if (count % 2 === 0) count -= 1;                       // make it odd
+  return { count, size: length / count };
+}
+
+// One finger-jointed face, w x h units, as rings.
+// teeth = for each edge, whether it has a TOOTH at its two ends (then
+// steps 1, 3, 5... are teeth) or a GAP there (then steps 2, 4... are teeth).
+// The two pieces that meet at an edge always get opposite answers, so
+// one's teeth fill the other's gaps.
+//
+// How it's built: out of rectangles, merged into one outline (union):
+// - the middle (everything more than one sheet in from the edge) is solid
+// - along each edge, a strip one sheet wide: its teeth are solid, its gaps are left out
+// - each corner square is solid only if BOTH edges there have a tooth at
+//   that end (otherwise it belongs to another piece of the box)
+function fingerFace(w, h, teeth) {
+  const T = SHEET_THICK;
+  const rects = [[T, T, w - T * 2, h - T * 2]];          // the middle: [x, y, width, height]
+
+  // The teeth along one edge. along = how long the edge is; place(a, b)
+  // gives the rectangle for the part of the strip from a to b along it.
+  const addTeeth = (along, hasEndTeeth, place) => {
+    const steps = fingerSteps(along);
+    for (let k = 0; k < steps.count; k++) {
+      const isTooth = (k % 2 === 0) === hasEndTeeth;     // even steps are teeth if the ends are
+      if (!isTooth) continue;
+      // Leave out the corner squares here (they're decided below)
+      const a = Math.max(k * steps.size, T), b = Math.min((k + 1) * steps.size, along - T);
+      if (b > a) rects.push(place(a, b));
+    }
+  };
+  addTeeth(w, teeth.top,    (a, b) => [a, 0, b - a, T]);
+  addTeeth(w, teeth.bottom, (a, b) => [a, h - T, b - a, T]);
+  addTeeth(h, teeth.left,   (a, b) => [0, a, T, b - a]);
+  addTeeth(h, teeth.right,  (a, b) => [w - T, a, T, b - a]);
+
+  // The corners
+  if (teeth.top && teeth.left)     rects.push([0, 0, T, T]);
+  if (teeth.top && teeth.right)    rects.push([w - T, 0, T, T]);
+  if (teeth.bottom && teeth.left)  rects.push([0, h - T, T, T]);
+  if (teeth.bottom && teeth.right) rects.push([w - T, h - T, T, T]);
+
+  // Merge every rectangle into one outline (polygon-clipping, like the layers)
+  const merged = polygonClipping.union(...rects.map(([x, y, rw, rh]) => [rectRing(x, y, rw, rh)]));
+  return merged.flat();
+}
+
 // forPreview = true adds a gray dashed line showing the frame front's window.
 // That line is ONLY for the screen; it's never in the downloaded file
 // (the laser would try to cut it).
 function pieceSVG(piece, forPreview) {
   const W = frameW(), H = frameH();
-  let cutPath = "";
+  const size = pieceSize(piece);                        // this piece's own size, in units
+  const cutPath = ringsToPath(pieceRings(piece));
+  // What's engraved: a layer's text, or the back board's sky shapes
+  // (their merged outlines, so the laser etches just the edge of each shape)
   let engrave = "";
-
+  if (piece.kind === "layer") engrave = engraveSVG(piece.layer);
   if (piece.kind === "back") {
-    cutPath = ringsToPath([rectRing(0, 0, W, H)]);
-  }
-  else if (piece.kind === "front") {
-    // The outside, and the window (a ring inside a ring = a hole)
-    cutPath = ringsToPath([rectRing(0, 0, W, H),
-                           rectRing(MAT_WIDTH, MAT_WIDTH, W - MAT_WIDTH * 2, H - MAT_WIDTH * 2)]);
-  }
-  else {
-    const shape = layerCutShape(piece.layer);
-    if (shape) {
-      cutPath = shape.map(polygon => ringsToPath(polygon)).join("");
-    } else {
-      cutPath = ringsToPath(layerPolygons(piece.layer));  // the not-merged fallback
-    }
-    engrave = engraveSVG(piece.layer);
+    const rings = shiftRings(backgroundRings(), pieceInset(piece));
+    if (rings.length > 0) engrave = '<path d="' + ringsToPath(rings) + '"/>';
   }
 
+  const inches = pieceInches(piece);                    // its real size, for the file
   const lines = [
-    '<svg xmlns="http://www.w3.org/2000/svg" width="' + project.frame.w + 'in" height="' + project.frame.h + 'in" viewBox="0 0 ' + W + " " + H + '">',
-    "  <!-- Kept · " + piece.number + " " + escapeXML(piece.name) + " · " + project.frame.w + " x " + project.frame.h +
-      " in · red line = cut, blue fill = engrave · open at 100% size -->"
+    '<svg xmlns="http://www.w3.org/2000/svg" width="' + inches.w + 'in" height="' + inches.h + 'in" viewBox="0 0 ' + size.w + " " + size.h + '">',
+    "  <!-- Kept · " + piece.number + " " + escapeXML(piece.name) + " · " + inches.w + " x " + inches.h +
+      " in · red line = cut, blue line = engrave, both 0.001 in · open at 100% size -->"
   ];
-  const engraveGroup = engrave ? '  <g id="engrave" fill="' + ENGRAVE_COLOR + '" stroke="none">' + engrave + "</g>" : "";
-  const cutGroup = '  <g id="cut" fill="none" stroke="' + CUT_COLOR + '" stroke-width="' + CUT_WIDTH + '">' +
+  // Both groups: outlines only (fill="none"), 0.001 in lines
+  const engraveGroup = engrave ? '  <g id="engrave" fill="none" stroke="' + ENGRAVE_COLOR + '" stroke-width="' + LASER_LINE + '">' + engrave + "</g>" : "";
+  const cutGroup = '  <g id="cut" fill="none" stroke="' + CUT_COLOR + '" stroke-width="' + LASER_LINE + '">' +
                    '<path fill-rule="evenodd" d="' + cutPath + '"/></g>';
   // In the FILE: engrave first, cut last (the piece stays in place while it's engraved).
   // On SCREEN: the cut goes first, because the preview fills it light gray,
@@ -382,7 +671,7 @@ function renderMake() {
     // Same look as the layer rows in 03 Fit: number, name in bold, a small tag
     btn.appendChild(makeEl("span", "mono", piece.number));
     btn.appendChild(makeEl("strong", "", piece.name));      // as text, so any name is safe
-    let tag = "OPTIONAL";
+    let tag = "FRAME";
     if (piece.kind === "back") tag = "BOARD";
     if (piece.kind === "layer") tag = "L" + (project.layers.indexOf(piece.layer) + 1);
     btn.appendChild(makeEl("span", "mono tag", tag));
@@ -409,28 +698,51 @@ function renderMake() {
   if (layer) document.getElementById("engrave-text").value = engraveText(layer);
 
   renderMakePreview();
+  if (makeOutput === "print") renderTemplate();   // the print template too, if it's showing (template.js)
 }
 
 // The middle: the selected piece's file, drawn right on the page
 function renderMakePreview() {
   const piece = makePieces().find(p => p.key === makeSelected) || makePieces()[0];
   document.getElementById("make-title").textContent = piece.number + " · " + piece.name;
-  document.getElementById("make-size").textContent = project.frame.w + " × " + project.frame.h + " in";
+  const inches = pieceInches(piece);
+  document.getElementById("make-size").textContent = inches.w + " × " + inches.h + " in";
 
   // An SVG is just text, so we can put it straight into the page
   document.getElementById("make-preview").innerHTML = pieceSVG(piece, true);
 
   // A note under the preview, saying what this piece is
   let note = "";
-  if (piece.kind === "back") note = "The board at the very back. Cut one rectangle.";
-  if (piece.kind === "front") note = "Sits on top of everything. Its border (" + (MAT_WIDTH / UNITS_PER_INCH) + " in) hides the edges of the layers.";
+  if (piece.kind === "back") {
+    note = includeFrame ? "The board at the very back. Its teeth lock into the back edges of the 4 walls."
+                        : "The board at the very back. Cut one rectangle.";
+    if (project.background.shapes.length > 0) note += " The blue outlines are the sky shapes (from the Background tab in 02 Build), etched into it.";
+  }
+  if (piece.kind === "front") {
+    note = "Closes the front of the box and holds the layers in. Its teeth lock into the front edges of the walls, " +
+           "and its border (" + (MAT_WIDTH / UNITS_PER_INCH) + " in) hides the edges of the layers.";
+  }
+  if (piece.kind === "wall") {
+    note = "One of the 4 walls. It's " + (frameBoxSize().d / UNITS_PER_INCH) + " in deep: the back board, the " +
+           project.layers.length + " layers and the front, 1/8 in each. Its teeth fit the gaps in the back board, the front and the walls next to it.";
+  }
   if (piece.kind === "layer") {
     note = "The dashed line is the frame front's window (only on screen, not in the file).";
     const text = engraveText(piece.layer).trim();
-    if (text && textPlacement(piece.layer, text).hidden) {
-      note += " The engraved text has no spot where it shows: the layers in front will cover it. A shorter text might fit.";
+    if (text) {
+      const spot = textPlacement(piece.layer, text);
+      const moved = !!piece.layer.engraveAt;
+      if (spot.offLayer) {
+        note += " Part of the text is off this layer (where it's cut away), so those letters won't be etched on anything. Drag it lower, onto the layer.";
+      } else if (spot.hidden && moved) {
+        note += " The text is hidden behind a layer in front (or the frame front's border). Drag it somewhere you can see it.";
+      } else if (spot.hidden) {
+        note += " The engraved text has no spot where it shows: the layers in front will cover it. A shorter text might fit.";
+      }
     }
   }
+  // "Put it back in the automatic spot" shows only once the text has been dragged
+  document.getElementById("engrave-reset").hidden = !(piece.kind === "layer" && piece.layer.engraveAt);
   // In 3D, the middle shows ALL the pieces, not just the selected one
   if (makeMode === "3d") {
     document.getElementById("make-title").textContent = "All pieces, stacked";
@@ -457,12 +769,22 @@ async function downloadZip() {
   zip.file("README.txt", [
     "Kept · laser files" + (project.friend ? " · a gift for " + project.friend : ""),
     "",
-    "Every file is " + project.frame.w + " x " + project.frame.h + " in. Open them at 100% / actual size.",
-    "Red line (#FF0000, 0.01 in) = vector cut. Blue fill (#0000FF) = engrave.",
+    "Every file is at its real size. Open them at 100% / actual size.",
+    "Cut everything from 1/8 in (3 mm) material: the joints are made for that thickness.",
+    "Red line (#FF0000, 0.001 in) = vector cut. Blue line (#0000FF, 0.001 in) = engrave (vector etch the outline).",
     "Engrave first, then cut.",
     "",
-    "Stack them in number order: 01 at the back, " + pieces[pieces.length - 1].number + " at the front.",
-    ...pieces.map(p => "  " + p.number + "  " + p.name)
+    ...pieces.map(p => "  " + p.number + "  " + p.name + "  (" + pieceInches(p).w + " x " + pieceInches(p).h + " in)"),
+    "",
+    ...(includeFrame ? [
+      "Putting it together:",
+      "  1. Fit the 4 walls onto the back board (01). The teeth lock together like a puzzle. Glue them.",
+      "  2. Glue the layers together face to face, in number order, from the back one to the front one.",
+      "  3. Drop the stack into the box, against the back board.",
+      "  4. Fit the frame front on, so its teeth lock into the walls. Glue it."
+    ] : [
+      "Stack them in number order: 01 at the back, " + pieces[pieces.length - 1].number + " at the front."
+    ])
   ].join("\n"));
 
   // Turn the ZIP into a file and "click" a download link for it
