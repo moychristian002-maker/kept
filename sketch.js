@@ -896,6 +896,8 @@ function updatePanelsForLayer() {
   const bg = isBackground(getLayer(currentLayerId));
   for (const el of document.querySelectorAll(".place-only")) el.hidden = bg;
   for (const el of document.querySelectorAll(".bg-only")) el.hidden = !bg;
+  // On the background the shapes get the whole side panel (style.css)
+  document.querySelector(".tool-panel").classList.toggle("on-background", bg);
 
   const layer = getLayer(currentLayerId);
   for (const btn of document.querySelectorAll("#shape-groups .shape-btn")) {

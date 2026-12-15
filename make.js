@@ -619,9 +619,16 @@ function pieceSVG(piece, forPreview) {
   const inches = pieceInches(piece);                    // its real size, for the file
   const lines = [
     '<svg xmlns="http://www.w3.org/2000/svg" width="' + inches.w + 'in" height="' + inches.h + 'in" viewBox="0 0 ' + size.w + " " + size.h + '">',
-    "  <!-- Kept · " + piece.number + " " + escapeXML(piece.name) + " · " + inches.w + " x " + inches.h +
-      " in · red line = cut, blue line = engrave, both 0.001 in · open at 100% size -->"
+    // A note inside the file. Plain letters only (some laser programs trip
+    // on symbols), and never "--" (that would end the note early).
+    "  <!-- Kept - " + piece.number + " " + escapeXML(piece.name).replace(/-{2,}/g, "-") + " - " + inches.w + " x " + inches.h +
+      " in - red line = cut, blue line = engrave, both 0.001 in - open at 100% size -->"
   ];
+  // The FILE starts with the standard first line that says "this is XML,
+  // written as UTF-8". Most programs don't need it, but some laser and
+  // design programs won't open an SVG without it. (Not on screen: the page
+  // shows the drawing straight inside its HTML.)
+  if (!forPreview) lines.unshift('<?xml version="1.0" encoding="UTF-8"?>');
   // Both groups: outlines only (fill="none"), 0.001 in lines
   const engraveGroup = engrave ? '  <g id="engrave" fill="none" stroke="' + ENGRAVE_COLOR + '" stroke-width="' + LASER_LINE + '">' + engrave + "</g>" : "";
   const cutGroup = '  <g id="cut" fill="none" stroke="' + CUT_COLOR + '" stroke-width="' + LASER_LINE + '">' +
@@ -773,6 +780,8 @@ async function downloadZip() {
     "Cut everything from 1/8 in (3 mm) material: the joints are made for that thickness.",
     "Red line (#FF0000, 0.001 in) = vector cut. Blue line (#0000FF, 0.001 in) = engrave (vector etch the outline).",
     "Engrave first, then cut.",
+    "The lines are so thin that a web browser or photo viewer can make a file look empty.",
+    "Open the files in your laser's software, Illustrator, or Inkscape (unzip the folder first).",
     "",
     ...pieces.map(p => "  " + p.number + "  " + p.name + "  (" + pieceInches(p).w + " x " + pieceInches(p).h + " in)"),
     "",

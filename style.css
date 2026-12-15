@@ -392,14 +392,56 @@ h2 {
   gap: 28px;
   align-items: start;
 }
+/* The side panel is only as tall as the canvas column next to it, and
+   scrolls on its own, so it never runs far down the page.
+   - contain: size = the panel's contents don't make the row taller, so
+     the canvas column sets the height
+   - align-self: stretch = then the panel fills that height
+   - overscroll-behavior: contain = scrolling to the end of the panel
+     doesn't start scrolling the whole page
+   - max-height + sticky = never taller than the window, and it stays in
+     view when the page scrolls down to the buttons under the canvas */
+.tool-panel {
+  align-self: stretch;
+  contain: size;
+  max-height: calc(100vh - 32px);
+  position: sticky;
+  top: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 10px;                        /* room for the scrollbar */
+}
+/* The starter shapes scroll in their own box, so the Ground controls
+   under them are only a short scroll away. The lines above and below
+   show where the box starts and ends. When the list reaches its end,
+   the mouse wheel carries on scrolling the panel (down to Ground). */
+#shape-groups {
+  max-height: 36vh;
+  min-height: 180px;
+  overflow-y: auto;
+  overflow-x: hidden;                         /* never scroll sideways */
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 8px 6px 0 0;
+}
+/* Thin gray scrollbars, so they don't take over the black-and-white panel */
+.tool-panel, #shape-groups { scrollbar-width: thin; scrollbar-color: #bbb transparent; }
+/* On the Background tab there's no Ground or photos under the shapes,
+   so the shapes can use the panel's whole height */
+.tool-panel.on-background #shape-groups { max-height: none; }
+
 @media (max-width: 760px) {
   .builder { grid-template-columns: 1fr; }    /* phones: panel above the canvas */
+  /* Phones: the panel sits above the canvas, so it's back to its full height */
+  .tool-panel { contain: none; overflow-y: visible; padding-right: 0; max-height: none; position: static; }
 }
 
 .tool-panel .hint { font-size: 13px; margin-bottom: 14px; }
 
 /* The grid of shape buttons, 3 across */
-.shape-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+/* (minmax(0, 1fr) lets the columns shrink to fit, so a long name like
+   "Palm tree" wraps instead of pushing the grid wider) */
+.shape-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 /* The groups of shape buttons (Nature, Sky...). Each is a <details>: its
    name folds it away or opens it. The triangle shows which way it is. */
 .shape-group { margin-bottom: 10px; }

@@ -5,9 +5,13 @@
 // The first time you open 02 Build, each place gets a first scene made
 // for it from its photos, name and note (from 01 Collect). The result is
 // a PLAN that uses only Kept's own tools:
-//   - which starter shapes (tree, bench, hoop...) to place, where, how big,
-//     which way they face, and whether they stand on the ground
-//   - which ground shape (flat, hills, slope...), its height and size
+//   - which starter shapes (tree, bench, hoop...) to place, as many copies
+//     as it likes (like Duplicate), where, how big, which way they face
+//     (Flip), how far they're turned, front-to-back order, and whether one
+//     sits on top of another (books on a table)
+//   - which ground shape (flat, hills, slope...), flipped or not, its size,
+//     and its height (anywhere the Height slider goes, or Auto)
+//   These are the same tools a person has in 02 Build.
 // Kept then builds that scene, and it's a normal scene: you can move,
 // resize, delete or add anything. "Regenerate" in the side panel makes a
 // new one for the open layer (Ctrl+Z brings the old one back).
@@ -47,7 +51,9 @@ const PHOTO_SIZE = 1024;        // photos are shrunk to at most 1024 px on their
 const MAX_AI_SHAPES = 12;       // at most 12 shapes per scene
 const KEY_STORE = "kept-claude-key";                // where the keys are saved in this browser
 const BACKUP_KEY_STORE = "kept-claude-key-backup";
-const LEVEL_RANGE = 0.12;       // Claude may move a layer's ground up or down this much from Auto
+// (The highest and lowest the ground can sit, GROUND_TOP and GROUND_BOTTOM,
+//  come from ground.js: the same range as the Height slider.)
+const MAX_TURN = 180;           // a shape can be turned up to 180° either way (degrees)
 const FRAME_SIDE = 0.08;        // keep shapes this far from the sides (the frame front hides the edge)
 
 // What Claude is told, every time. (The place's own details are added per layer.)
@@ -261,15 +267,26 @@ function scenePrompt(layer, photoCount) {
     "",
     "GROUND SHAPES: " + GROUND_ORDER.join(", ") + ". (flat = level; hills = gentle random bumps; hill = one mound in the middle; valley = a dip; slope = rising to the right; steps = 3 terraces rising to the right; mountains = 3 sharp peaks; waves = water-like waves.) flip mirrors it left to right.",
     "",
+    "YOUR TOOLS (the same ones the giver has in the editor):",
+    "- Add any starter shape, as many times as you like: the same shape can appear again (like Duplicate), e.g. a row of fences, a few trees, two people. Each copy has its own position, size, flip and turn.",
+    "- Size: any size, from tiny to big. Keep sizes true to each other (a person is smaller than a tree).",
+    "- Flip: mirror a shape so it faces the other way (two benches facing each other, a dog looking at a person).",
+    "- Turn: tilt a shape (a leaning tree, a tipped-over bike). Most things stay upright.",
+    "- Order: shapes later in the list are drawn in front of earlier ones.",
+    "- Stack: set a shape on top of another one (books on a table, a cat on a couch, a lamp on a desk).",
+    "- Ground: its kind, mirrored or not, how tall its bumps are, and how high it sits in the frame.",
+    "",
     "HOW TO ANSWER:",
-    "- ground.type, ground.flip: the kind of ground this place has.",
-    "- ground.level: how far down the frame the ground sits, 0 = top, 1 = bottom. For this layer the usual value is " + auto.toFixed(2) + "; stay within " + LEVEL_RANGE + " of it.",
-    "- ground.size: how tall the ground's bumps are, 1 = normal, 0 = flat, up to 2.",
-    "- shapes: 2 to 8 shapes, listed back to front (later ones are drawn in front).",
+    "- ground.type, ground.flip: the kind of ground this place has, and whether it's mirrored.",
+    "- ground.level: how far down the frame the ground line sits, " + GROUND_TOP + " = near the top, " + GROUND_BOTTOM + " = at the bottom. This layer's usual (Auto) height is " + auto.toFixed(2) + ": use exactly that unless the place calls for a higher or lower ground. A back layer's ground much lower than usual gets hidden by the layers in front; a front layer's ground much higher hides the layers behind.",
+    "- ground.size: how tall the ground's bumps are, 0 = flat, 1 = normal, 2 = twice as tall.",
+    "- shapes: 2 to " + MAX_AI_SHAPES + " shapes, listed back to front (later ones are drawn in front).",
     "  - x: the shape's middle, from 0 = left edge to 1 = right edge. Keep between " + FRAME_SIDE + " and " + (1 - FRAME_SIDE) + ".",
-    "  - height: how tall it is, as a part of the frame's height (0.25 = a quarter of 10 in = 2.5 in). Keep sizes true to each other (a person is smaller than a tree).",
-    "  - on_ground: always true. Everything stands on the ground: this layer is cut out of one sheet, and a shape floating in the air would fall out. (bottom_y: always 0.)",
+    "  - height: how tall it is, as a part of the frame's height (0.25 = a quarter of 10 in = 2.5 in).",
     "  - flip: true to face the other way.",
+    "  - turn: degrees, 0 = upright, positive = clockwise, from -" + MAX_TURN + " to " + MAX_TURN + ". Usually 0.",
+    "  - sits_on: -1 = it stands on the ground. Otherwise, the number (counting from 0) of another shape in this list that it sits on top of; give it an x within that shape's width.",
+    "- Every shape stands on the ground or on another shape: this layer is cut out of one sheet, and anything floating in the air would fall out.",
     "- Leave much of the top of the frame open, so the layers behind still show.",
     "- summary: one short, warm sentence telling the giver what you made and why."
   ].join("\n");
@@ -299,14 +316,14 @@ function sceneSchema() {
         items: {
           type: "object",
           properties: {
-            type:      { type: "string", enum: placeShapes() },
-            x:         { type: "number" },
-            height:    { type: "number" },
-            on_ground: { type: "boolean" },
-            bottom_y:  { type: "number" },
-            flip:      { type: "boolean" }
+            type:    { type: "string", enum: placeShapes() },
+            x:       { type: "number" },
+            height:  { type: "number" },
+            flip:    { type: "boolean" },
+            turn:    { type: "number" },       // degrees
+            sits_on: { type: "integer" }       // -1 = on the ground
           },
-          required: ["type", "x", "height", "on_ground", "bottom_y", "flip"],
+          required: ["type", "x", "height", "flip", "turn", "sits_on"],
           additionalProperties: false
         }
       }
@@ -328,7 +345,7 @@ function buildScene(layer, plan) {
   layer.ground = GROUND_TYPES[g.type] ? g.type : "hills";
   layer.groundFlip = !!g.flip;
   const auto = autoGroundLevel(layer);
-  const level = constrain(Number(g.level) || auto, auto - LEVEL_RANGE, auto + LEVEL_RANGE);
+  const level = constrain(Number(g.level) || auto, GROUND_TOP, GROUND_BOTTOM);   // anywhere the Height slider goes
   if (Math.abs(level - auto) < 0.02) delete layer.groundLevel;   // about the same: stay on Auto
   else layer.groundLevel = level;
   layer.hills = constrain(Number(g.size) || 0, 0, 2);
@@ -348,8 +365,10 @@ function buildScene(layer, plan) {
         type: s.type,
         x: x,
         y: 0,
-        scale: constrain((Number(s.height) || 0.2) * frameH() / normalHeight, 0.2, 5),
-        angle: 0,
+        // (the same smallest and biggest sizes as resizing by hand)
+        scale: constrain((Number(s.height) || 0.2) * frameH() / normalHeight, MIN_SCALE, MAX_SCALE),
+        // turn: the plan says degrees; Kept keeps radians (plans from the browser have no turn)
+        angle: radians(constrain(Number(s.turn) || 0, -MAX_TURN, MAX_TURN)),
         flip: !!s.flip,
         // Always on the ground: a floating shape would fall out of the cut layer
         onGround: true
@@ -361,10 +380,13 @@ function buildScene(layer, plan) {
     });
 
   // Stacked shapes: sits_on = the plan number of the shape it sits on (a mug
-  // on a table). Only plans made in the browser (photoscene.js) have these.
+  // on a table); -1 or missing = on the ground. Both Claude's plans and the
+  // browser's (photoscene.js) can have these.
   plan.shapes.forEach((s, i) => {
     const support = made[s.sits_on];
-    if (made[i] && support && support !== made[i]) made[i].sitsOn = support.id;
+    if (!made[i] || !support || support === made[i]) return;
+    if (support.sitsOn === made[i].id) return;       // two shapes sitting on each other: skip
+    made[i].sitsOn = support.id;
   });
 
   layer.generated = true;                            // so it's never made again by itself
