@@ -61,6 +61,8 @@ const MAX_PLACES = 5;
 // - style:  the settings from 03 Fit (see fit.js)
 //   - bumpiness: the "Minimal ↔ Bold" slider, 0 (flat) to 1 (bold). 0.5 = normal
 //   - backColor: a color you picked for the background. Missing = off-white
+// - sheet:  the laser's sheet (bed) size in inches, { w, h }, set in 04 Make.
+//           Missing = 24 x 18 (see sheets.js)
 //   Each layer can also have:
 //   - ground, groundFlip, groundLevel: its ground's shape, mirrored or not,
 //     and height in the frame (set in 02 Build; see ground.js)

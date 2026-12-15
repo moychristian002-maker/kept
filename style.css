@@ -764,6 +764,24 @@ h2 {
 .make-preview .window-guide { vector-effect: non-scaling-stroke; stroke-width: 1px; }
 .make-note { font-size: 13px; margin-top: 10px; }
 
+/* SHEETS (sheets.js): every laser sheet, one under the other, each with
+   its pieces nested on it. Same look as the flat file: thin lines drawn
+   1.5 screen pixels wide, a light fill on the pieces. */
+.make-sheets { background: var(--soft); padding: 24px; display: grid; gap: 22px; }
+.make-sheets[hidden] { display: none; }
+.sheet-box .label { margin: 0 0 8px; }
+.sheet-drawing svg { display: block; width: 100%; height: auto; max-height: 70vh; }
+.sheet-drawing #cut path,
+.sheet-drawing #engrave * { vector-effect: non-scaling-stroke; stroke-width: 1.5px; }
+.sheet-drawing .sheet-fill { fill: var(--soft); stroke: none; }
+.sheet-drawing .sheet-edge { vector-effect: non-scaling-stroke; stroke-width: 1px; }
+/* The piece numbers (only on screen). The size is in the sheet's units: 50 = 0.5 in */
+.sheet-label { font-family: "IBM Plex Mono", monospace; font-size: 50px; fill: #888; }
+
+/* The sheet size boxes: width × height in */
+.sheet-size { display: flex; align-items: center; gap: 8px; }
+.sheet-size .text-input { width: 70px; }
+
 /* Right side */
 .make-side .label { margin-top: 22px; }
 .make-side #engrave-box .label { margin-top: 0; }

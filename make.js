@@ -2,8 +2,9 @@
 // KEPT — Make (piece 4)
 // make.js — step 04 Make: the laser-cut files.
 //
-// WHAT IT MAKES (4a): one SVG file per piece of the shadowbox, back to front,
-// all packed into one ZIP file:
+// WHAT IT MAKES (4a): the SHEETS to cut (every piece nested onto as few
+// laser sheets as it fits; that's sheets.js), plus one SVG file per piece
+// of the shadowbox, back to front, all packed into one ZIP file:
 //   01 Background   the board at the very back (plus its etched sky shapes)
 //   02.. layers     one per place: its scene's outline, plus any text you add (engraved)
 //   then THE FRAME (optional, on by default), a box that fits together like
@@ -56,7 +57,7 @@
 // is in template.js (a PDF to print and cut by hand).
 //
 // COMING NEXT: 4b = cut check (too-thin parts, pieces that would fall out),
-// material and laser bed size.
+// material thickness. (The laser's sheet size is set in sheets.js.)
 // =====================================================================
 
 
@@ -86,8 +87,11 @@ const GUESS_WIDTH = 0.6;           // until the font loads: guess each letter is
 let engraveFont = null;            // the font, once it has loaded (a p5.Font)
 let makeSelected = "back";         // which piece is showing: "back", "front", or a layer's id
 let includeFrame = true;           // the "Include the frame" checkbox (the front + 4 walls)
-let makeMode = "flat";             // the middle shows "flat" (one piece's file) or "3d" (all pieces stacked)
+let makeMode = "flat";             // the middle shows "flat" (one piece's file), "sheets" (every
+                                   // piece nested onto the laser's sheets) or "3d" (all pieces stacked)
 let textDrag = null;               // while dragging the text: where on the text you grabbed it
+let sheetsTimer = null;            // the Sheets view's nesting, waiting to run (renderMakePreview)
+let sheetsDrawn = false;           // (the first time, it nests right away)
 
 
 // ---------------------------------------------------------------------
@@ -142,6 +146,7 @@ function setupMake() {
 
   document.getElementById("download-zip").addEventListener("click", downloadZip);
 
+  setupSheets();                             // the sheet size boxes (sheets.js)
   setupTemplate();                           // the Print a template side (template.js)
 }
 
@@ -149,12 +154,14 @@ function setupMake() {
 function openMake() {
   // If the selected piece is gone (a deleted layer), show the back board instead
   if (!makePieces().some(p => p.key === makeSelected)) makeSelected = "back";
+  showSheetSize();                           // the sheet size boxes (sheets.js)
   renderMake();
   setMakeMode(makeMode);                     // (moves the 3D canvas here if 3D was on)
   setMakeOutput(makeOutput);                 // Laser cut or Print a template (template.js)
 }
 
 // "Flat file": one piece's SVG, exactly what gets downloaded.
+// "Sheets": every piece nested onto the laser's sheets (sheets.js), also as downloaded.
 // "3D": every piece stacked, the way they'll look cut (the 3D preview from fit.js).
 function setMakeMode(mode) {
   makeMode = mode;
@@ -162,6 +169,7 @@ function setMakeMode(mode) {
     btn.classList.toggle("active", btn.dataset.mode === mode);
   }
   document.getElementById("make-preview").hidden = (mode !== "flat");
+  document.getElementById("make-sheets").hidden = (mode !== "sheets");
   document.getElementById("make-3d").hidden = (mode !== "3d");
   if (mode === "3d") movePreviewTo("make-3d-holder", true);   // true = show the cuts and engraving
   renderMakePreview();                                        // (updates the title and the note)
@@ -697,7 +705,7 @@ function renderMake() {
   }
 
   // RIGHT: the download button says how many files there will be
-  document.getElementById("download-zip").textContent = "Download SVGs · " + pieces.length + " files";
+  document.getElementById("download-zip").textContent = "Download SVGs · sheets + " + pieces.length + " pieces";
 
   // The engraved-text box, only for layers
   const layer = getLayer(makeSelected);
@@ -755,31 +763,62 @@ function renderMakePreview() {
     document.getElementById("make-title").textContent = "All pieces, stacked";
     note = "Drag to turn. Each layer is in its color from 03 Fit; the engraving shows as a darker burned mark.";
   }
+  // Sheets: every piece too, nested onto the laser's sheets (sheets.js).
+  // Nesting takes a moment, so while you type (engraved text), it waits
+  // until you pause for a moment before nesting again.
+  if (makeMode === "sheets") {
+    const sheet = sheetInches();
+    document.getElementById("make-title").textContent = "Nested on " + sheet.w + " × " + sheet.h + " in sheets";
+    document.getElementById("make-size").textContent = "";
+    clearTimeout(sheetsTimer);
+    sheetsTimer = setTimeout(() => {
+      document.getElementById("make-note").textContent = renderSheets();
+    }, sheetsDrawn ? 200 : 0);
+    sheetsDrawn = true;
+    return;
+  }
   document.getElementById("make-note").textContent = note;
 }
 
 
 // ---------------------------------------------------------------------
-// DOWNLOAD: every piece's SVG in one ZIP file
+// DOWNLOAD: one ZIP file with
+//   sheet-1.svg, sheet-2.svg...   every piece nested onto the laser's sheets (sheets.js): CUT THESE
+//   pieces/01-background.svg...   every piece on its own (to recut one that broke)
+//   README.txt                    what's what, and how it goes together
 // ---------------------------------------------------------------------
 async function downloadZip() {
   const pieces = makePieces();
   const zip = new JSZip();                             // an empty ZIP (JSZip library)
 
+  // The sheets
+  const layout = sheetLayout();
+  layout.sheets.forEach((parts, i) => {
+    zip.file("sheet-" + (i + 1) + ".svg", sheetSVG(parts, i, layout.sheets.length, false));
+  });
+
   // One file per piece, named so they sort in stacking order:
-  // "01-background.svg", "02-the-park.svg", ...
+  // "pieces/01-background.svg", "pieces/02-the-park.svg", ...
   for (const piece of pieces) {
-    zip.file(piece.number + "-" + fileSafe(piece.name) + ".svg", pieceSVG(piece, false));
+    zip.file("pieces/" + piece.number + "-" + fileSafe(piece.name) + ".svg", pieceSVG(piece, false));
   }
 
   // A short note for whoever runs the laser
+  const sheet = sheetInches();
   zip.file("README.txt", [
     "Kept · laser files" + (project.friend ? " · a gift for " + project.friend : ""),
+    "",
+    "CUT THE SHEETS: sheet-1.svg" + (layout.sheets.length > 1 ? " to sheet-" + layout.sheets.length + ".svg" : "") +
+      " are " + sheet.w + " x " + sheet.h + " in, with every piece nested on them 1/8 in apart.",
+    ...layout.sheets.map((parts, i) => "  sheet-" + (i + 1) + ": pieces " + parts.map(p => p.art.piece.number).join(", ")),
+    ...layout.pairs.map(([a, b]) => "  (" + a.number + " and " + b.number + " are nested top to top: " + b.number + " is upside down.)"),
+    ...(layout.tooBig.length ? ["  Too big for the sheet, so only in the pieces folder: " + layout.tooBig.map(p => p.number + " " + p.name).join(", ")] : []),
+    "The pieces folder has every piece on its own, in case one needs recutting.",
     "",
     "Every file is at its real size. Open them at 100% / actual size.",
     "Cut everything from 1/8 in (3 mm) material: the joints are made for that thickness.",
     "Red line (#FF0000, 0.001 in) = vector cut. Blue line (#0000FF, 0.001 in) = engrave (vector etch the outline).",
-    "Engrave first, then cut.",
+    "Engrave first, then cut. In each piece the holes are listed before its outline, so cut inside-first.",
     "The lines are so thin that a web browser or photo viewer can make a file look empty.",
     "Open the files in your laser's software, Illustrator, or Inkscape (unzip the folder first).",
     "",
