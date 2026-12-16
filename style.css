@@ -49,6 +49,83 @@ h1 {
   margin: 32px 0 12px;
 }
 
+/* ---------------- LANDING PAGE (landing.js) ----------------
+   <body class="landing-open"> shows the landing page and hides the app
+   (its top bar and the steps); without the class it's the other way round. */
+.landing { display: none; }
+body.landing-open .landing { display: block; }
+body.landing-open > .topbar,
+body.landing-open > main { display: none; }
+
+.landing-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 28px;
+  border-bottom: 1px solid var(--ink);
+}
+.landing-link { color: var(--ink); text-decoration: none; font-size: 14px; }
+.landing-link:hover { text-decoration: underline; }
+
+/* The top: words on the left, the picture on the right */
+.landing-hero {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 64px 28px 56px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 56px;
+  align-items: center;
+}
+.landing-hero .label { margin-top: 0; color: var(--muted); }
+.landing-title { font-size: clamp(72px, 11vw, 132px); margin: 0 0 18px; }
+.landing-lede { font-size: clamp(19px, 2vw, 24px); line-height: 1.35; margin: 0 0 28px; max-width: 30ch; }
+.landing-buttons { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+/* A button with just an outline (the second button) */
+.btn-outline {
+  font: inherit;
+  font-weight: 600;
+  padding: 13px 24px;
+  border-radius: 999px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+.btn-outline:hover { background: var(--soft); }
+.landing-note { font-size: 13px; }
+.landing-art svg { display: block; width: 100%; max-width: 420px; height: auto; margin: 0 auto; }
+/* "4 layers" in the picture's corner (sizes are in the picture's units) */
+.landing-art-label { font-family: var(--font-mono); font-size: 30px; fill: #f3f3f1; }
+
+/* How it works: the 4 steps in a row of boxes */
+.landing-how { max-width: 1120px; margin: 0 auto; padding: 40px 28px 96px; border-top: 1px solid var(--ink); }
+.landing-how h2 { font-size: clamp(28px, 3vw, 36px); margin-bottom: 22px; }
+.how-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--line);
+}
+.how-steps li { padding: 20px 18px 24px; border-left: 1px solid var(--line); }
+.how-steps li:first-child { border-left: none; }
+.how-steps .mono { color: var(--muted); font-size: 12px; }
+.how-steps h3 { font-family: var(--font-head); font-weight: 500; font-size: 20px; margin: 6px 0 8px; }
+.how-steps p { margin: 0; color: #333; font-size: 14px; }
+
+/* Narrow screens: the picture goes under the words, and the steps 2 by 2 */
+@media (max-width: 800px) {
+  .landing-hero { grid-template-columns: 1fr; gap: 36px; padding-top: 40px; }
+  .how-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .how-steps li:nth-child(3) { border-left: none; }
+  .how-steps li:nth-child(n + 3) { border-top: 1px solid var(--line); }
+}
+
+/* The app's "Kept" logo is a button back to the landing page (looks the same) */
+.logo-btn { border: none; background: none; padding: 0; color: var(--ink); cursor: pointer; }
+
 /* ---------------- TOP BAR ---------------- */
 .topbar {
   display: flex;

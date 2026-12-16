@@ -27,12 +27,48 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 </head>
-<body>
+<!-- class="landing-open" = show the landing page first (landing.js switches it) -->
+<body class="landing-open">
+
+  <!-- ===== LANDING PAGE (landing.js): what people see first ===== -->
+  <div id="landing" class="landing">
+    <header class="landing-bar">
+      <span class="logo">Kept</span>
+      <a class="landing-link" href="#how-it-works">How it works</a>
+    </header>
+
+    <section class="landing-hero">
+      <div>
+        <p class="label">A gift-making tool · laser cut or by hand</p>
+        <h1 class="landing-title">Kept</h1>
+        <p class="landing-lede">Turn the places you share with a friend into a layered shadowbox you cut, stack and give.</p>
+        <div class="landing-buttons">
+          <button id="landing-start" class="btn-primary" type="button">Start a new gift →</button>
+          <!-- "Continue your gift" when one is saved in this browser (renderLanding) -->
+          <button id="landing-open" class="btn-outline" type="button">Open a saved gift</button>
+        </div>
+        <p class="hint landing-note"><span id="landing-note-text"></span><button id="landing-backup" class="link-btn" type="button">open a backup file</button>.</p>
+      </div>
+      <!-- A layered shadowbox, drawn by landingArt() with Kept's own starter shapes -->
+      <div id="landing-art" class="landing-art"></div>
+    </section>
+
+    <section id="how-it-works" class="landing-how">
+      <h2>How it works</h2>
+      <ol class="how-steps">
+        <li><span class="mono">01</span><h3>Collect</h3><p>Drop in your photos and name 3–5 places you share.</p></li>
+        <li><span class="mono">02</span><h3>Build</h3><p>Make a scene for each place from starter shapes, or let Kept start one from your photos.</p></li>
+        <li><span class="mono">03</span><h3>Fit</h3><p>Set the style and the order of the layers, and see it in 3D.</p></li>
+        <li><span class="mono">04</span><h3>Make</h3><p>Download laser-cut sheets, or print a template for any material.</p></li>
+      </ol>
+    </section>
+  </div>
 
   <!-- ===== TOP BAR: logo, who the gift is for, and the 4 steps ===== -->
   <header class="topbar">
     <div class="brand">
-      <span class="logo">Kept</span>
+      <!-- The logo goes back to the landing page (showLanding in landing.js) -->
+      <button id="logo-home" class="logo logo-btn" type="button" title="Back to the start page">Kept</button>
       <label class="friend">
         Gift for
         <input id="friend-name" type="text" placeholder="[friend's name]" maxlength="30">
@@ -428,6 +464,7 @@
        shapes.js (the starter shapes) comes first because sketch.js uses it. -->
   <script src="./shapes.js"></script>
   <script src="./storage.js"></script>
+  <script src="./landing.js"></script>
   <script src="./ground.js"></script>
   <script src="./fit.js"></script>
   <script src="./make.js"></script>

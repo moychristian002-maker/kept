@@ -43,6 +43,8 @@ let lastSaved = "";              // the data as text from the last save, to spot
 let restored = false;            // true once saved work has been loaded back in.
                                  // We never save before that, or the example places
                                  // would overwrite your real saved work.
+let giftIsSaved = false;         // true once there's a gift saved in this browser
+                                 // (the landing page's buttons change with it, landing.js)
 
 
 // ---------------------------------------------------------------------
@@ -67,6 +69,7 @@ async function startAutosave() {
     db = await openDatabase();
     const saved = await dbGet("project", "current");   // your last save, if there is one
     if (saved) await restoreSaved(saved);
+    giftIsSaved = !!saved;
   } catch (err) {
     // For example in a private window, or if the browser blocks storage
     console.warn("Kept: couldn't use the browser's storage, so work won't be saved.", err);
@@ -76,6 +79,7 @@ async function startAutosave() {
   restored = true;
   lastSaved = saveData();        // what's on screen now counts as "already saved"
   showSaveStatus(db ? "Saved in this browser" : "Not saving (browser storage is off)");
+  renderLanding();               // "Continue your gift" if one was found (landing.js)
 
   setInterval(autosave, AUTOSAVE_MS);
 }
@@ -110,6 +114,7 @@ async function autosave() {
 
   try {
     await dbPut("project", "current", data);
+    giftIsSaved = true;
     showSaveStatus("Saved in this browser");
   } catch (err) {
     console.warn("Kept: autosave failed.", err);
@@ -265,6 +270,8 @@ async function openBackupFile(file) {
   if (missing.length > 0) {
     alert("Backup opened. These photos weren't inside the backup, so add them again in 01 Collect:\n\n" + missing.join("\n"));
   }
+  // Opened from the landing page ("Open a saved gift"): go into the app
+  if (landingIsOpen()) leaveLanding();
 }
 
 // Reads a file as a data URL (the file's bytes written out as text)
@@ -285,7 +292,13 @@ function fileToDataURL(file) {
 async function startOver() {
   const ok = confirm("Start a new gift? This deletes all the places, shapes and photos saved in this browser. It can't be undone.");
   if (!ok) return;
+  sessionStorage.removeItem(IN_APP_KEY);                // after the reload: the landing page (landing.js)
+  eraseGift();
+}
 
+// Deletes the gift saved in this browser and reloads the page fresh.
+// (Also used by "Start a new gift" on the landing page.)
+async function eraseGift() {
   restored = false;                                     // stop autosave from saving again
   if (db) {
     await dbClear("project");

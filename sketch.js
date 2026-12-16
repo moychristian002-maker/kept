@@ -160,6 +160,9 @@ function setup() {
   renderPhotos();
   renderPlaces();
 
+  // The landing page's buttons and picture (landing.js)
+  setupLanding();
+
   // Load your saved work (if there is any) and start saving every 2 seconds.
   // See storage.js.
   startAutosave();
