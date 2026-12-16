@@ -4,7 +4,8 @@
 // without the sign-in: Kept has no server, so there are no accounts).
 //
 // WHAT'S ON IT: the name and what Kept does, a picture of a layered
-// shadowbox, "Start a new gift" / "Open a saved gift", and the 4 steps.
+// shadowbox, "Start a new gift" / "Open a saved gift", the 4 steps, an
+// example to click through layer by layer, and the video of one being made.
 //
 // HOW IT SWITCHES: the landing page and the app (the top bar with the
 // steps, and the steps themselves) are both in index.html. A class on the
@@ -30,6 +31,18 @@
 // ---------------------------------------------------------------------
 const IN_APP_KEY = "kept-in-app";       // remembered in this tab: "1" = show the app, not the landing page
 
+// "Watch one get made": the video, and the picture shown before it plays,
+// e.g. "./media/kept-video.mp4" and "./media/kept-video-poster.jpg".
+// Use an H.264 .mp4 so every browser can play it, and keep it well under
+// 100 MB (GitHub won't take bigger files).
+// While LANDING_VIDEO is "", the box says "Video coming soon".
+const LANDING_VIDEO = "";
+const LANDING_POSTER = "";
+
+// "See an example": the names shown while clicking through the layers
+// (0 = all of them; then each layer, back to front, like 04 Make numbers them)
+const EXAMPLE_STEPS = ["All 4 layers", "01 · Background (sun etched)", "02 · Mountains", "03 · The park", "04 · The court"];
+
 // The picture's 3 layers, back to front: each one's ground line (an SVG
 // path across the 800 x 1000 frame, closed along the bottom), its gray,
 // and the starter shapes standing on it: [shape, x, ground y, size]
@@ -47,6 +60,10 @@ const LANDING_LAYERS = [
 // ---------------------------------------------------------------------
 function setupLanding() {
   document.getElementById("landing-art").innerHTML = landingArt();
+  document.getElementById("example-art").innerHTML = landingArt();
+  onClick("example-prev", () => showExampleStep(exampleStep - 1));
+  onClick("example-next", () => showExampleStep(exampleStep + 1));
+  renderVideo();
   onClick("landing-start", startNewGift);
   onClick("landing-open", openSavedGift);
   onClick("landing-backup", () => document.getElementById("open-backup").click());   // the file picker (storage.js)
@@ -118,6 +135,39 @@ function renderLanding() {
 
 
 // ---------------------------------------------------------------------
+// "SEE AN EXAMPLE": the same shadowbox, one layer at a time
+// ---------------------------------------------------------------------
+let exampleStep = 0;                     // 0 = all layers, 1-4 = one layer (see EXAMPLE_STEPS)
+
+// Shows one step: that layer stays dark, the others fade to a ghost.
+// The steps go round: after the last one comes "all" again.
+function showExampleStep(step) {
+  exampleStep = (step + EXAMPLE_STEPS.length) % EXAMPLE_STEPS.length;
+  for (const layer of document.querySelectorAll("#example-art .art-layer")) {
+    const shown = exampleStep === 0 || Number(layer.dataset.i) === exampleStep - 1;
+    layer.style.opacity = shown ? 1 : 0.12;
+  }
+  document.getElementById("example-name").textContent = EXAMPLE_STEPS[exampleStep];
+}
+
+
+// ---------------------------------------------------------------------
+// "WATCH ONE GET MADE": the video (or a "coming soon" box)
+// ---------------------------------------------------------------------
+function renderVideo() {
+  const box = document.getElementById("video-box");
+  if (LANDING_VIDEO) {
+    // preload="metadata": only the length loads until you press play (the video is 25 MB)
+    const poster = LANDING_POSTER ? ' poster="' + LANDING_POSTER + '"' : "";
+    box.innerHTML = '<video controls playsinline preload="metadata"' + poster + '>' +
+                    '<source src="' + LANDING_VIDEO + '" type="video/mp4">Your browser can\'t play this video.</video>';
+  } else {
+    box.innerHTML = '<p class="mono"><span class="play-icon">▶</span> Video coming soon</p>';
+  }
+}
+
+
+// ---------------------------------------------------------------------
 // THE PICTURE: a framed shadowbox, drawn with Kept's own starter shapes
 // ---------------------------------------------------------------------
 // One starter shape as SVG polygons: its points are around its pivot (the
@@ -128,15 +178,20 @@ function landingShape(type, x, y, size) {
   ).join("");
 }
 
+// Each piece is its own group (class "art-layer", data-i = 0 for the back
+// board, then 1, 2, 3), so "See an example" can fade all but one
 function landingArt() {
-  const layers = LANDING_LAYERS.map(layer =>
-    '<g fill="' + layer.gray + '"><path d="' + layer.ground + '"/>' +
+  const layers = LANDING_LAYERS.map((layer, i) =>
+    '<g class="art-layer" data-i="' + (i + 1) + '" fill="' + layer.gray + '"><path d="' + layer.ground + '"/>' +
     layer.shapes.map(([type, x, y, size]) => landingShape(type, x, y, size)).join("") + "</g>"
   ).join("");
   return '<svg viewBox="-50 -50 900 1100" role="img" aria-label="A layered shadowbox: mountains, a park with a tree and a bench, and a basketball hoop">' +
     '<rect x="-50" y="-50" width="900" height="1100" fill="#111"/>' +          // the frame
-    '<rect x="0" y="0" width="800" height="1000" fill="#f3f3f1"/>' +           // the back board
-    '<circle cx="610" cy="200" r="80" fill="none" stroke="#8a8a85" stroke-width="5"/>' +   // the sun, etched
+    '<rect x="0" y="0" width="800" height="1000" fill="#fff"/>' +              // white under the layers, so a faded one looks pale (not dark)
+    '<g class="art-layer" data-i="0">' +
+      '<rect x="0" y="0" width="800" height="1000" fill="#f3f3f1"/>' +         // the back board
+      '<circle cx="610" cy="200" r="80" fill="none" stroke="#8a8a85" stroke-width="5"/>' +   // the sun, etched
+    "</g>" +
     layers +
     '<text x="34" y="960" class="landing-art-label">4 layers</text>' +
     "</svg>";

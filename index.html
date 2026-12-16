@@ -14,7 +14,7 @@
 
   <!-- Our own styles. Paths start with ./ (relative) so the site works on GitHub Pages
        at yourusername.github.io/kept/ and not just at the root of a domain. -->
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=2026-12-16">
 
   <!-- p5.js 1.x from a CDN (draws the scene canvas in step 02 Build) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
@@ -34,7 +34,10 @@
   <div id="landing" class="landing">
     <header class="landing-bar">
       <span class="logo">Kept</span>
-      <a class="landing-link" href="#how-it-works">How it works</a>
+      <nav class="landing-nav">
+        <a class="landing-link" href="#how-it-works">How it works</a>
+        <a class="landing-link" href="#example">Example</a>
+      </nav>
     </header>
 
     <section class="landing-hero">
@@ -61,6 +64,30 @@
         <li><span class="mono">03</span><h3>Fit</h3><p>Set the style and the order of the layers, and see it in 3D.</p></li>
         <li><span class="mono">04</span><h3>Make</h3><p>Download laser-cut sheets, or print a template for any material.</p></li>
       </ol>
+
+      <!-- An example to click through, and the process video (landing.js) -->
+      <div id="example" class="landing-cards">
+        <div class="landing-card">
+          <!-- The example shadowbox, one layer at a time: ‹ › step through them -->
+          <div class="example-box">
+            <div id="example-art" class="example-art"></div>
+            <div class="example-controls">
+              <button id="example-prev" class="round-btn" type="button" aria-label="Previous layer">‹</button>
+              <span id="example-name" class="mono">All 4 layers</span>
+              <button id="example-next" class="round-btn" type="button" aria-label="Next layer">›</button>
+            </div>
+          </div>
+          <h3>See an example</h3>
+          <p>A finished gift: click through each layer, back to front.</p>
+        </div>
+        <div class="landing-card">
+          <!-- The video of one being made. Filled in by renderVideo() (landing.js):
+               a "coming soon" box until LANDING_VIDEO is set -->
+          <div id="video-box" class="video-box"></div>
+          <h3>Watch one get made</h3>
+          <p>From photos on screen to layers on the laser bed.</p>
+        </div>
+      </div>
     </section>
   </div>
 
@@ -461,17 +488,22 @@
   </dialog>
 
   <!-- Our code. Loaded last so all the HTML above already exists when it runs.
-       shapes.js (the starter shapes) comes first because sketch.js uses it. -->
-  <script src="./shapes.js"></script>
-  <script src="./storage.js"></script>
-  <script src="./landing.js"></script>
-  <script src="./ground.js"></script>
-  <script src="./fit.js"></script>
-  <script src="./make.js"></script>
-  <script src="./sheets.js"></script>
-  <script src="./template.js"></script>
-  <script src="./photoscene.js"></script>
-  <script src="./generate.js"></script>
-  <script src="./sketch.js"></script>
+       shapes.js (the starter shapes) comes first because sketch.js uses it.
+       ?v=... is a version tag (also on style.css at the top). Browsers keep
+       copies of files for a while; a new tag makes them fetch the new files,
+       instead of mixing old files with new ones. Change the date when pushing
+       an update. -->
+
+  <script src="./shapes.js?v=2026-12-16"></script>
+  <script src="./storage.js?v=2026-12-16"></script>
+  <script src="./landing.js?v=2026-12-16"></script>
+  <script src="./ground.js?v=2026-12-16"></script>
+  <script src="./fit.js?v=2026-12-16"></script>
+  <script src="./make.js?v=2026-12-16"></script>
+  <script src="./sheets.js?v=2026-12-16"></script>
+  <script src="./template.js?v=2026-12-16"></script>
+  <script src="./photoscene.js?v=2026-12-16"></script>
+  <script src="./generate.js?v=2026-12-16"></script>
+  <script src="./sketch.js?v=2026-12-16"></script>
 </body>
 </html>
