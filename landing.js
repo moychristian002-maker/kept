@@ -36,8 +36,8 @@ const IN_APP_KEY = "kept-in-app";       // remembered in this tab: "1" = show th
 // Use an H.264 .mp4 so every browser can play it, and keep it well under
 // 100 MB (GitHub won't take bigger files).
 // While LANDING_VIDEO is "", the box says "Video coming soon".
-const LANDING_VIDEO = "";
-const LANDING_POSTER = "";
+const LANDING_VIDEO = "./media/kept-video.mp4";
+const LANDING_POSTER = "./media/kept-video-poster.jpg";
 
 // "See an example": the names shown while clicking through the layers
 // (0 = all of them; then each layer, back to front, like 04 Make numbers them)
